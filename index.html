@@ -8,7 +8,10 @@
   <meta name="apple-mobile-web-app-title" content="Elise To" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#FDF2F5" />
-  <link rel="manifest" href="./manifest.json" />
+  <title>🌸 Elise To's Little Table (8.5–11m) · 寶寶飲食手冊 · Gabay sa Pagkain</title>
+  <meta name="description" content="Editorial trilingual HK FHS baby food guide with ingredient photography, portion calculator, recipes, meat & egg tracker, and daily helper checklist." />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+<link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
 
   <title>🌸 Elise To's Little Table (8.5–11m) · 寶寶飲食手冊 · Gabay sa Pagkain</title>
@@ -65,7 +68,6 @@
       color: var(--foreground);
     }
   </style>
-
   <style>
     html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
     body { -webkit-tap-highlight-color: transparent; background-color: #FDF2F5; }
@@ -376,23 +378,23 @@
       { id: 'f_banana', photos: ['papaya'], name: { en: 'Ripe Banana / Avocado Mash', zh: '熟香蕉／牛油果蓉', tl: 'Hinog na Saging / Avocado' } }
     ];
 
-    // 14-Day Distinct Rotating Menu (Dec 27, 2026 -> Jan 9, 2027) + Jan 10+ (9.0m)
+    // 14-Day Plan in 2-Day Batch Blocks (2 meals per 2 days — easy for helper batch prep!)
     const TWO_WEEK_PLAN = [
-      { day: 1,  date: '2026-12-27', label: 'Sun Dec 27', lunch: 'm_spinach_pumpkin_tofu', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' },
-      { day: 2,  date: '2026-12-28', label: 'Mon Dec 28', lunch: 'm_oatmeal_pumpkin_tofu', snack: 'f_pear',   dinner: 'm_spinach_carrot_tofu' },
-      { day: 3,  date: '2026-12-29', label: 'Tue Dec 29', lunch: 'm_spinach_carrot_tofu',  snack: 'f_papaya', dinner: 'm_oatmeal_carrot_tofu' },
-      { day: 4,  date: '2026-12-30', label: 'Wed Dec 30', lunch: 'm_eggplant_spinach_tofu',snack: 'f_dragon', dinner: 'm_corn_carrot_tofu' },
-      { day: 5,  date: '2026-12-31', label: 'Thu Dec 31', lunch: 'm_corn_spinach_tofu',    snack: 'f_prune',  dinner: 'm_eggplant_pumpkin_tofu' },
-      { day: 6,  date: '2027-01-01', label: 'Fri Jan 1',  lunch: 'm_oatmeal_pumpkin_tofu', snack: 'f_kiwi',   dinner: 'm_eggplant_spinach_tofu' },
-      { day: 7,  date: '2027-01-02', label: 'Sat Jan 2',  lunch: 'm_spinach_pumpkin_tofu', snack: 'f_pear',   dinner: 'm_corn_carrot_tofu' },
-      { day: 8,  date: '2027-01-03', label: 'Sun Jan 3',  lunch: 'm_eggplant_pumpkin_tofu',snack: 'f_papaya', dinner: 'm_spinach_carrot_tofu' },
-      { day: 9,  date: '2027-01-04', label: 'Mon Jan 4',  lunch: 'm_corn_spinach_tofu',    snack: 'f_dragon', dinner: 'm_oatmeal_pumpkin_tofu' },
-      { day: 10, date: '2027-01-05', label: 'Tue Jan 5',  lunch: 'm_spinach_carrot_tofu',  snack: 'f_prune',  dinner: 'm_eggplant_spinach_tofu' },
-      { day: 11, date: '2027-01-06', label: 'Wed Jan 6',  lunch: 'm_oatmeal_carrot_tofu',  snack: 'f_kiwi',   dinner: 'm_pumpkin_carrot_tofu' },
-      { day: 12, date: '2027-01-07', label: 'Thu Jan 7',  lunch: 'm_eggplant_spinach_tofu',snack: 'f_pear',   dinner: 'm_corn_carrot_tofu' },
-      { day: 13, date: '2027-01-08', label: 'Fri Jan 8',  lunch: 'm_corn_carrot_tofu',     snack: 'f_papaya', dinner: 'm_spinach_pumpkin_tofu' },
-      { day: 14, date: '2027-01-09', label: 'Sat Jan 9',  lunch: 'm_oatmeal_pumpkin_tofu', snack: 'f_dragon', dinner: 'm_eggplant_pumpkin_tofu' },
-      { day: 15, date: '2027-01-10', label: 'Sun Jan 10 (9m!)', lunch: 'm_chicken_spinach_pumpkin', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' }
+      { day: 1,  block: 'D1–2',  date: '2026-12-27', label: 'Sun Dec 27', lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' },
+      { day: 2,  block: 'D1–2',  date: '2026-12-28', label: 'Mon Dec 28', lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_pear',   dinner: 'm_pumpkin_carrot_tofu' },
+      { day: 3,  block: 'D3–4',  date: '2026-12-29', label: 'Tue Dec 29', lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_pear',   dinner: 'm_eggplant_spinach_tofu' },
+      { day: 4,  block: 'D3–4',  date: '2026-12-30', label: 'Wed Dec 30', lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_dragon', dinner: 'm_eggplant_spinach_tofu' },
+      { day: 5,  block: 'D5–6',  date: '2026-12-31', label: 'Thu Dec 31', lunch: 'm_corn_carrot_tofu',      snack: 'f_prune',  dinner: 'm_spinach_carrot_tofu' },
+      { day: 6,  block: 'D5–6',  date: '2027-01-01', label: 'Fri Jan 1',  lunch: 'm_corn_carrot_tofu',      snack: 'f_kiwi',   dinner: 'm_spinach_carrot_tofu' },
+      { day: 7,  block: 'D7–8',  date: '2027-01-02', label: 'Sat Jan 2',  lunch: 'm_eggplant_pumpkin_tofu', snack: 'f_papaya', dinner: 'm_oatmeal_carrot_tofu' },
+      { day: 8,  block: 'D7–8',  date: '2027-01-03', label: 'Sun Jan 3',  lunch: 'm_eggplant_pumpkin_tofu', snack: 'f_pear',   dinner: 'm_oatmeal_carrot_tofu' },
+      { day: 9,  block: 'D9–10', date: '2027-01-04', label: 'Mon Jan 4',  lunch: 'm_corn_spinach_tofu',     snack: 'f_dragon', dinner: 'm_pumpkin_carrot_tofu' },
+      { day: 10, block: 'D9–10', date: '2027-01-05', label: 'Tue Jan 5',  lunch: 'm_corn_spinach_tofu',     snack: 'f_prune',  dinner: 'm_pumpkin_carrot_tofu' },
+      { day: 11, block: 'D11–12',date: '2027-01-06', label: 'Wed Jan 6',  lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_kiwi',   dinner: 'm_eggplant_spinach_tofu' },
+      { day: 12, block: 'D11–12',date: '2027-01-07', label: 'Thu Jan 7',  lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_pear',   dinner: 'm_eggplant_spinach_tofu' },
+      { day: 13, block: 'D13–14',date: '2027-01-08', label: 'Fri Jan 8',  lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_papaya', dinner: 'm_corn_carrot_tofu' },
+      { day: 14, block: 'D13–14',date: '2027-01-09', label: 'Sat Jan 9',  lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_dragon', dinner: 'm_corn_carrot_tofu' },
+      { day: 15, block: '9.0m+', date: '2027-01-10', label: 'Sun Jan 10 (9m!)', lunch: 'm_chicken_spinach_pumpkin', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' }
     ];
 
     function getMenuForDate(date) {
@@ -994,9 +996,9 @@
           <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-7 space-y-5">
             <div class="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <div class="kicker font-semibold text-[var(--primary)]">📅 ${esc(mDate)} ${activePlan ? `· Day ${activePlan.day} (${activePlan.label})` : ''} · ${tShort({ en: 'Different Menu Every Day · All Veg Organic', zh: '每日唔同配搭 · 全部蔬菜選有機', tl: 'Iba-iba Araw-araw · Lahat Organic' })}</div>
+                <div class="kicker font-semibold text-[var(--primary)]">📅 ${esc(mDate)} ${activePlan ? `· ${activePlan.block} (${activePlan.label})` : ''} · ${tShort({ en: '2 Meals per 2 Days · All Veg Organic', zh: '每2日重複同一組午／晚餐 · 全部蔬菜選有機', tl: '2 Pagkain bawat 2 Araw · Lahat Organic' })}</div>
                 <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${mDate === TODAY ? tShort({ en: 'Today’s Suggested Menu 🥣', zh: 'Elise 今日建議餐單 🥣', tl: 'Menu Ngayong Araw 🥣' }) : `${esc(activePlan ? activePlan.label : mDate)} Menu 🥣`}</h2>
-                <p class="text-xs text-[var(--muted-foreground)] mt-1">${tShort({ en: 'Tap any day below to preview its unique Lunch, Snack & Dinner, or tap “Swap / Pick Alternative”.', zh: '點擊下方任何一日即可預覽當日唔同的午／晚餐，亦可隨時「換其他菜式」！', tl: 'Pindutin ang anumang araw sa ibaba o palitan ang menu.' })}</p>
+                <p class="text-xs text-[var(--muted-foreground)] mt-1">${tShort({ en: 'Repeats every 2 days (easy batch prep! Blanch organic spinach fresh each day). Tap any day or swap below.', zh: '每2日重複同一組午晚餐（方便備餐！有機菠菜葉每日新鮮焯1–3分鐘即可）。可隨時點擊日期或換其他菜式。', tl: 'Umuulit bawat 2 araw (madaling ihanda! Sariwang pakuluan ang organic spinach araw-araw).' })}</p>
               </div>
               <button data-goto="checklist" class="goto-btn no-print px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">📝 ${tShort({ en: 'Log Today’s Meals', zh: '去今日紀錄打剔', tl: 'I-log Ngayon' })} →</button>
             </div>
