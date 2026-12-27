@@ -330,8 +330,6 @@
       return importedDates;
     }
 
-    parseAndMergeCsvLogs(SEED_CSV, false);
-
     let toastTimer;
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -2050,6 +2048,7 @@
       bindEvents();
     }
 
+    parseAndMergeCsvLogs(SEED_CSV, false);
     render();
   </script>
 </body>
