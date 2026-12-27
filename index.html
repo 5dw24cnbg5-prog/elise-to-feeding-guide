@@ -1507,29 +1507,48 @@
       const avgNap = loggedRows.length ? Math.round(sumNap / divisor) : 0;
 
       const renderBarChart = (title, unit, dataKey, maxFloor, barColor, targetVal) => {
-        const maxVal = Math.max(maxFloor, ...rows.map(r => r[dataKey]));
+        const rawMax = Math.max(maxFloor, ...rows.map(r => r[dataKey]));
+        const maxVal = dataKey === 'milk'
+          ? Math.ceil(rawMax / 200) * 200
+          : Math.max(4, Math.ceil(rawMax / 2) * 2);
+        const yTicks = [maxVal, Math.round(maxVal * 0.75), Math.round(maxVal * 0.5), Math.round(maxVal * 0.25), 0];
         const labelStep = range === 'monthly' ? 5 : 1;
+        const chartH = 160; // h-40
         return `
           <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <h3 class="font-serif-display text-lg sm:text-xl font-semibold">${title}</h3>
               <span class="text-xs text-[var(--muted-foreground)]">${range === 'weekly' ? '7 Days' : '30 Days'} · Max: ${Math.max(...rows.map(r=>r[dataKey]))} ${unit}</span>
             </div>
-            <div class="relative pt-4">
-              ${targetVal ? `<div class="absolute inset-x-0 border-t border-dashed border-[var(--primary)]/50 pointer-events-none flex justify-end" style="bottom: calc(1.5rem + ${(targetVal / maxVal) * 140}px)"><span class="text-[10px] px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] -mt-3">Goal ${targetVal} ${unit}</span></div>` : ''}
-              <div class="flex items-end gap-1 sm:gap-1.5 h-40 border-b border-[var(--border)] pb-1">
-                ${rows.map((r, idx) => {
-                  const val = r[dataKey];
-                  const hPx = val > 0 ? Math.max(6, Math.round((val / maxVal) * 136)) : 2;
-                  return `
-                    <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0 group" title="${r.date}: ${val} ${unit}">
-                      ${val > 0 && (range === 'weekly' || val === Math.max(...rows.map(x=>x[dataKey]))) ? `<span class="text-[10px] font-mono text-[var(--muted-foreground)] mb-0.5 truncate">${val}</span>` : ''}
-                      <div class="w-full rounded-t-md transition-all duration-300 ${r.logged ? '' : 'opacity-25'}" style="height:${hPx}px; background:${val > 0 ? barColor : 'var(--border)'};"></div>
-                    </div>
-                  `;
-                }).join('')}
+            <div class="pt-3">
+              <div class="flex items-stretch">
+                <!-- Y-Axis -->
+                <div class="w-10 sm:w-12 shrink-0 flex flex-col justify-between text-right pr-2 text-[10px] font-mono text-[var(--muted-foreground)] border-r border-[var(--border)] select-none" style="height:${chartH}px;">
+                  ${yTicks.map(tk => `<span class="leading-none">${tk}</span>`).join('')}
+                </div>
+                <!-- Plot Area -->
+                <div class="flex-1 min-w-0 relative border-b border-[var(--border)]" style="height:${chartH}px;">
+                  <!-- Horizontal Gridlines -->
+                  ${[0.25, 0.5, 0.75, 1].map(p => `<div class="absolute inset-x-0 border-t border-[var(--border)]/50 pointer-events-none" style="bottom:${p * chartH}px;"></div>`).join('')}
+                  <!-- Target Reference Line -->
+                  ${targetVal ? `<div class="absolute inset-x-0 border-t border-dashed border-[var(--primary)]/70 pointer-events-none flex justify-end z-10" style="bottom:${(targetVal / maxVal) * chartH}px;"><span class="text-[10px] px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] -mt-3 font-medium">Goal ${targetVal} ${unit}</span></div>` : ''}
+                  <!-- Bars -->
+                  <div class="relative z-10 flex items-end gap-1 sm:gap-1.5 h-full pl-1 sm:pl-1.5">
+                    ${rows.map(r => {
+                      const val = r[dataKey];
+                      const hPx = val > 0 ? Math.max(4, Math.round((val / maxVal) * (chartH - 4))) : 2;
+                      return `
+                        <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0 group" title="${r.date}: ${val} ${unit}">
+                          ${val > 0 && (range === 'weekly' || val === Math.max(...rows.map(x=>x[dataKey]))) ? `<span class="text-[10px] font-mono text-[var(--muted-foreground)] mb-0.5 truncate leading-none">${val}</span>` : ''}
+                          <div class="w-full rounded-t-md transition-all duration-300 ${r.logged ? '' : 'opacity-25'}" style="height:${hPx}px; background:${val > 0 ? barColor : 'var(--border)'};"></div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
               </div>
-              <div class="flex gap-1 sm:gap-1.5 pt-1.5">
+              <!-- X-Axis Date Labels -->
+              <div class="flex gap-1 sm:gap-1.5 pt-1.5 pl-11 sm:pl-[54px]">
                 ${rows.map((r, idx) => `
                   <div class="flex-1 text-center text-[10px] font-mono text-[var(--muted-foreground)] truncate">
                     ${idx % labelStep === 0 || idx === rows.length - 1 ? r.short : ''}
