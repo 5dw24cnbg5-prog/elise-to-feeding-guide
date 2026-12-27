@@ -172,15 +172,19 @@
     const STORAGE_KEY = 'hk_baby_feeding_v2';
     const TODAY = new Date().toISOString().slice(0, 10);
 
-    function defaultDailyLog() {
+    function defaultDailyLog(date) {
+      const dm = typeof getMenuForDate === 'function' ? getMenuForDate(date || TODAY) : { lunch: 'm_spinach_pumpkin_tofu', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' };
+      const lObj = typeof MENU_OPTIONS !== 'undefined' ? (MENU_OPTIONS.find(o=>o.id===dm.lunch)||MENU_OPTIONS[0]).name.en : 'Organic Spinach + Organic Pumpkin + Tofu Congee';
+      const sObj = typeof FRUIT_OPTIONS !== 'undefined' ? (FRUIT_OPTIONS.find(o=>o.id===dm.snack)||FRUIT_OPTIONS[0]).name.en : 'Ripe Papaya Mash';
+      const dObj = typeof MENU_OPTIONS !== 'undefined' ? (MENU_OPTIONS.find(o=>o.id===dm.dinner)||MENU_OPTIONS[1]).name.en : 'Organic Pumpkin + Organic Carrot + Tofu Congee';
       return {
         safetyChecks: {},
         scheduleChecks: {},
         meals: [
           { id: 'm1', slot: 'morning_milk', time: '07:30', type: 'milk', food: '', fruit: '', texture: '', portion: '', milkMl: 180, poopoo: false, weewee: true, mood: '', notes: '' },
-          { id: 'm2', slot: 'lunch', time: '11:30', type: 'solid', food: 'Organic Spinach + Organic Pumpkin + Tofu Congee', fruit: '', texture: 'mashed', portion: 'half', milkMl: 0, poopoo: false, weewee: false, mood: '', notes: '' },
-          { id: 'm3', slot: 'afternoon_snack', time: '14:45', type: 'snack', food: 'Ripe Papaya Mash', fruit: 'Ripe Papaya Mash', texture: 'mashed', portion: '', milkMl: 180, poopoo: false, weewee: false, mood: '', notes: '' },
-          { id: 'm4', slot: 'dinner', time: '18:00', type: 'solid', food: 'Organic Pumpkin + Organic Carrot + Tofu Congee', fruit: '', texture: 'mashed', portion: 'half', milkMl: 120, poopoo: false, weewee: false, mood: '', notes: '' },
+          { id: 'm2', slot: 'lunch', time: '11:30', type: 'solid', food: lObj, fruit: '', texture: 'mashed', portion: 'half', milkMl: 0, poopoo: false, weewee: false, mood: '', notes: '' },
+          { id: 'm3', slot: 'afternoon_snack', time: '14:45', type: 'snack', food: sObj, fruit: sObj, texture: 'mashed', portion: '', milkMl: 180, poopoo: false, weewee: false, mood: '', notes: '' },
+          { id: 'm4', slot: 'dinner', time: '18:00', type: 'solid', food: dObj, fruit: '', texture: 'mashed', portion: 'half', milkMl: 120, poopoo: false, weewee: false, mood: '', notes: '' },
           { id: 'm5', slot: 'bedtime_milk', time: '21:00', type: 'milk', food: '', fruit: '', texture: '', portion: '', milkMl: 180, poopoo: false, weewee: false, mood: '', notes: '' }
         ],
         review: { vitD: false, waterCup: false, stool: 'normal', allergy: 'none', helperNote: '', parentNote: '' }
@@ -188,7 +192,6 @@
     }
 
     function loadState() {
-      const defMenu = { lunch: 'm_spinach_pumpkin_tofu', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' };
       try {
         const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('hk_baby_feeding_v1');
         if (raw) {
@@ -202,7 +205,8 @@
             builderStage: p.builderStage || '8.5m',
             builderProtein: p.builderProtein || 'tofu',
             selectedDate: p.selectedDate || TODAY,
-            todayMenu: p.todayMenu || defMenu,
+            menuDate: p.menuDate || TODAY,
+            dailyMenus: p.dailyMenus || {},
             shopWindow: p.shopWindow || 'd1_3',
             shopChecks: p.shopChecks || {},
             introTracker: p.introTracker || {},
@@ -215,14 +219,14 @@
         lang: 'all', activeTab: 'overview', scheduleMode: 'transition',
         recipeFilter: 'all', recipeServings: 1, builderStage: '8.5m',
         builderProtein: 'tofu', selectedDate: TODAY,
-        todayMenu: defMenu, shopWindow: 'd1_3', shopChecks: {},
+        menuDate: TODAY, dailyMenus: {}, shopWindow: 'd1_3', shopChecks: {},
         introTracker: {}, dailyLogs: {}, replaceChecks: {}
       };
     }
 
     let state = loadState();
     function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
-    function getLog(d) { if (!state.dailyLogs[d]) state.dailyLogs[d] = defaultDailyLog(); return state.dailyLogs[d]; }
+    function getLog(d) { if (!state.dailyLogs[d]) state.dailyLogs[d] = defaultDailyLog(d); return state.dailyLogs[d]; }
 
     let toastTimer;
     function showToast(msg) {
@@ -341,6 +345,22 @@
         name: { en: 'Oatmeal + Organic Pumpkin + Tofu Mash (💩 Poopoo Helper)', zh: '燕麥 ＋ 有機南瓜 ＋ 豆腐糊 (💩 暢便推介)', tl: 'Oatmeal + Organic Kalabasa + Tokwa (💩 Pampadumi)' },
         note: { en: 'Extra soluble fiber from oats + organic pumpkin to soften stools!', zh: '燕麥＋有機南瓜雙重高纖，幫 Elise 順暢便便！', tl: 'Mataas sa fiber mula sa oats at organic kalabasa para sa pagdumi!' }
       },
+      { id: 'm_spinach_carrot_tofu', photos: ['spinach', 'carrot', 'tofu', 'congee'],
+        name: { en: 'Organic Spinach + Organic Carrot + Tofu Congee', zh: '有機菠菜 ＋ 有機紅蘿蔔 ＋ 豆腐粥', tl: 'Organic Spinach + Organic Carrots + Tokwa Lugaw' },
+        note: { en: 'Iron from organic spinach + tofu, paired with sweet organic carrot.', zh: '有機菠菜及豆腐補鐵，配清甜有機紅蘿蔔！', tl: 'Iron mula sa organic spinach at tokwa + matamis na organic carrots!' }
+      },
+      { id: 'm_eggplant_pumpkin_tofu', photos: ['eggplant', 'pumpkin', 'tofu', 'congee'],
+        name: { en: 'Organic Eggplant + Organic Pumpkin + Tofu Congee', zh: '有機茄子 ＋ 有機南瓜 ＋ 豆腐粥', tl: 'Organic Talong + Organic Kalabasa + Tokwa Lugaw' },
+        note: { en: 'Silky peeled organic eggplant + sweet organic pumpkin + tofu.', zh: '去皮有機茄子特別滑溜，配有機南瓜及豆腐！', tl: 'Malambot na organic talong + organic kalabasa + tokwa!' }
+      },
+      { id: 'm_corn_spinach_tofu', photos: ['corn', 'spinach', 'tofu', 'congee'],
+        name: { en: 'Organic Sweet Corn (Strained) + Organic Spinach + Tofu Congee', zh: '有機粟米蓉(過篩) ＋ 有機菠菜 ＋ 豆腐粥', tl: 'Organic Mais (Sinala) + Organic Spinach + Tokwa Lugaw' },
+        note: { en: '⚠️ Strain organic sweet corn skins out; add blanched organic spinach.', zh: '⚠️ 有機粟米必須過篩去衣，配焯熟有機菠菜！', tl: '⚠️ Salain ang organic mais; idagdag ang organic spinach!' }
+      },
+      { id: 'm_oatmeal_carrot_tofu', photos: ['oatmeal', 'carrot', 'tofu'],
+        name: { en: 'Oatmeal + Organic Carrot + Tofu Mash (💩 Poopoo Helper)', zh: '燕麥 ＋ 有機紅蘿蔔 ＋ 豆腐糊 (💩 暢便推介)', tl: 'Oatmeal + Organic Carrots + Tokwa (💩 Pampadumi)' },
+        note: { en: 'High-fiber oatmeal + steamed organic carrot + tofu.', zh: '高纖燕麥＋蒸熟有機紅蘿蔔＋豆腐，幫助暢便！', tl: 'Mataas sa fiber para sa maayos na pagdumi!' }
+      },
       { id: 'm_chicken_spinach_pumpkin', photos: ['chicken_top', 'spinach', 'pumpkin'],
         name: { en: '[From 10 Jan · 9m] Chicken + Organic Spinach + Organic Pumpkin Congee', zh: '[1月10日起 · 9個月] 雞肉碎 ＋ 有機菠菜 ＋ 有機南瓜粥', tl: '[Simula Jan 10 · 9m] Manok + Organic Spinach + Kalabasa Lugaw' },
         note: { en: 'First meat starting 10 Jan 2027! Mince skinless chicken finely with splash of water.', zh: '1月10日滿9個月第一種肉！去皮雞肉剁幼拌水落滾粥煮全熟。', tl: 'Unang karne sa Jan 10, 2027! Giniling na manok sa lugaw.' }
@@ -355,6 +375,35 @@
       { id: 'f_kiwi', photos: ['papaya'], name: { en: 'Ripe Kiwi Mash (Vit C boosts iron!)', zh: '熟奇異果蓉 (維C助吸鐵)', tl: 'Hinog na Kiwi (Vit C)' } },
       { id: 'f_banana', photos: ['papaya'], name: { en: 'Ripe Banana / Avocado Mash', zh: '熟香蕉／牛油果蓉', tl: 'Hinog na Saging / Avocado' } }
     ];
+
+    // 14-Day Distinct Rotating Menu (Dec 27, 2026 -> Jan 9, 2027) + Jan 10+ (9.0m)
+    const TWO_WEEK_PLAN = [
+      { day: 1,  date: '2026-12-27', label: 'Sun Dec 27', lunch: 'm_spinach_pumpkin_tofu', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' },
+      { day: 2,  date: '2026-12-28', label: 'Mon Dec 28', lunch: 'm_oatmeal_pumpkin_tofu', snack: 'f_pear',   dinner: 'm_spinach_carrot_tofu' },
+      { day: 3,  date: '2026-12-29', label: 'Tue Dec 29', lunch: 'm_spinach_carrot_tofu',  snack: 'f_papaya', dinner: 'm_oatmeal_carrot_tofu' },
+      { day: 4,  date: '2026-12-30', label: 'Wed Dec 30', lunch: 'm_eggplant_spinach_tofu',snack: 'f_dragon', dinner: 'm_corn_carrot_tofu' },
+      { day: 5,  date: '2026-12-31', label: 'Thu Dec 31', lunch: 'm_corn_spinach_tofu',    snack: 'f_prune',  dinner: 'm_eggplant_pumpkin_tofu' },
+      { day: 6,  date: '2027-01-01', label: 'Fri Jan 1',  lunch: 'm_oatmeal_pumpkin_tofu', snack: 'f_kiwi',   dinner: 'm_eggplant_spinach_tofu' },
+      { day: 7,  date: '2027-01-02', label: 'Sat Jan 2',  lunch: 'm_spinach_pumpkin_tofu', snack: 'f_pear',   dinner: 'm_corn_carrot_tofu' },
+      { day: 8,  date: '2027-01-03', label: 'Sun Jan 3',  lunch: 'm_eggplant_pumpkin_tofu',snack: 'f_papaya', dinner: 'm_spinach_carrot_tofu' },
+      { day: 9,  date: '2027-01-04', label: 'Mon Jan 4',  lunch: 'm_corn_spinach_tofu',    snack: 'f_dragon', dinner: 'm_oatmeal_pumpkin_tofu' },
+      { day: 10, date: '2027-01-05', label: 'Tue Jan 5',  lunch: 'm_spinach_carrot_tofu',  snack: 'f_prune',  dinner: 'm_eggplant_spinach_tofu' },
+      { day: 11, date: '2027-01-06', label: 'Wed Jan 6',  lunch: 'm_oatmeal_carrot_tofu',  snack: 'f_kiwi',   dinner: 'm_pumpkin_carrot_tofu' },
+      { day: 12, date: '2027-01-07', label: 'Thu Jan 7',  lunch: 'm_eggplant_spinach_tofu',snack: 'f_pear',   dinner: 'm_corn_carrot_tofu' },
+      { day: 13, date: '2027-01-08', label: 'Fri Jan 8',  lunch: 'm_corn_carrot_tofu',     snack: 'f_papaya', dinner: 'm_spinach_pumpkin_tofu' },
+      { day: 14, date: '2027-01-09', label: 'Sat Jan 9',  lunch: 'm_oatmeal_pumpkin_tofu', snack: 'f_dragon', dinner: 'm_eggplant_pumpkin_tofu' },
+      { day: 15, date: '2027-01-10', label: 'Sun Jan 10 (9m!)', lunch: 'm_chicken_spinach_pumpkin', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' }
+    ];
+
+    function getMenuForDate(date) {
+      if (state.dailyMenus && state.dailyMenus[date]) return state.dailyMenus[date];
+      const exact = TWO_WEEK_PLAN.find(p => p.date === date);
+      if (exact) return { lunch: exact.lunch, snack: exact.snack, dinner: exact.dinner };
+      // Deterministic rotation for any other date
+      const idx = Math.abs(Math.floor((new Date(date + 'T00:00:00') - new Date('2026-12-27T00:00:00')) / 86400000)) % TWO_WEEK_PLAN.length;
+      const p = TWO_WEEK_PLAN[idx] || TWO_WEEK_PLAN[0];
+      return { lunch: p.lunch, snack: p.snack, dinner: p.dinner };
+    }
 
     // 3-Day Advance Shopping List (Best freshness window in HK for Organic Greens & Tofu)
     const SHOPPING_WINDOWS = {
@@ -929,25 +978,40 @@
       const replaceChecked = REPLACE_CRITERIA.filter(c => state.replaceChecks[c.id]).length;
       const sched = SCHEDULES[state.scheduleMode];
 
-      const tm = state.todayMenu || { lunch: 'm_spinach_pumpkin_tofu', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' };
+      const mDate = state.menuDate || TODAY;
+      const tm = getMenuForDate(mDate);
       const getMenuObj = id => MENU_OPTIONS.find(x => x.id === id) || MENU_OPTIONS[0];
       const getFruitObj = id => FRUIT_OPTIONS.find(x => x.id === id) || FRUIT_OPTIONS[0];
       const lunchM = getMenuObj(tm.lunch);
       const snackM = getFruitObj(tm.snack);
       const dinnerM = getMenuObj(tm.dinner);
       const shopWin = SHOPPING_WINDOWS[state.shopWindow] || SHOPPING_WINDOWS.d1_3;
+      const activePlan = TWO_WEEK_PLAN.find(p => p.date === mDate);
 
       return `
         <div class="space-y-10 fade-in">
-          <!-- 1. TODAY'S SUGGESTED MENU (FIRST THING YOU SEE!) -->
+          <!-- 1. TODAY'S SUGGESTED MENU (DIFFERENT EVERY DAY!) -->
           <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-7 space-y-5">
             <div class="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <div class="kicker font-semibold text-[var(--primary)]">📅 ${esc(TODAY)} · ${tShort({ en: 'Start Here · All Veg Organic', zh: '今日必睇 · 全部蔬菜選有機', tl: 'Ngayon · Lahat Organic' })}</div>
-                <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: 'Today’s Suggested Menu 🥣', zh: 'Elise 今日建議餐單 🥣', tl: 'Menu Ngayong Araw 🥣' })}</h2>
-                <p class="text-xs text-[var(--muted-foreground)] mt-1">${tShort({ en: 'Don’t feel like a dish? Tap “Swap / Pick Alternative” below — your Daily Log updates automatically!', zh: '唔想食呢款？可隨時按下方「換其他菜式」，每日紀錄會自動同步選項！', tl: 'Hindi gusto? Pumili ng kapalit sa ibaba!' })}</p>
+                <div class="kicker font-semibold text-[var(--primary)]">📅 ${esc(mDate)} ${activePlan ? `· Day ${activePlan.day} (${activePlan.label})` : ''} · ${tShort({ en: 'Different Menu Every Day · All Veg Organic', zh: '每日唔同配搭 · 全部蔬菜選有機', tl: 'Iba-iba Araw-araw · Lahat Organic' })}</div>
+                <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${mDate === TODAY ? tShort({ en: 'Today’s Suggested Menu 🥣', zh: 'Elise 今日建議餐單 🥣', tl: 'Menu Ngayong Araw 🥣' }) : `${esc(activePlan ? activePlan.label : mDate)} Menu 🥣`}</h2>
+                <p class="text-xs text-[var(--muted-foreground)] mt-1">${tShort({ en: 'Tap any day below to preview its unique Lunch, Snack & Dinner, or tap “Swap / Pick Alternative”.', zh: '點擊下方任何一日即可預覽當日唔同的午／晚餐，亦可隨時「換其他菜式」！', tl: 'Pindutin ang anumang araw sa ibaba o palitan ang menu.' })}</p>
               </div>
               <button data-goto="checklist" class="goto-btn no-print px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">📝 ${tShort({ en: 'Log Today’s Meals', zh: '去今日紀錄打剔', tl: 'I-log Ngayon' })} →</button>
+            </div>
+
+            <!-- 15-Day Rotating Menu Switcher Strip -->
+            <div class="no-print flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              ${TWO_WEEK_PLAN.map(p => {
+                const isSel = p.date === mDate;
+                const isToday = p.date === TODAY;
+                return `<button data-menudate="${p.date}" class="menuday-btn px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-all ${
+                  isSel
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                    : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                }">${isToday ? '⭐ Today · ' : `D${p.day} · `}${esc(p.label)}</button>`;
+              }).join('')}
             </div>
 
             <div class="grid md:grid-cols-3 gap-4">
@@ -1623,7 +1687,7 @@
             </div>
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-3xl divide-y divide-[var(--border)]">
               ${log.meals.map((m, idx) => {
-                const tm = state.todayMenu || { lunch: 'm_spinach_pumpkin_tofu', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' };
+                const tm = getMenuForDate(date);
                 const tLunch = (MENU_OPTIONS.find(o=>o.id===tm.lunch)||MENU_OPTIONS[0]).name.en;
                 const tDinner = (MENU_OPTIONS.find(o=>o.id===tm.dinner)||MENU_OPTIONS[1]).name.en;
                 const tSnack = (FRUIT_OPTIONS.find(o=>o.id===tm.snack)||FRUIT_OPTIONS[0]).name.en;
@@ -1838,16 +1902,22 @@
       document.querySelectorAll('.goto-btn').forEach(b => b.onclick = () => {
         state.activeTab = b.dataset.goto; saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' });
       });
+      document.querySelectorAll('.menuday-btn').forEach(b => b.onclick = () => {
+        state.menuDate = b.dataset.menudate;
+        saveState(); render();
+      });
       document.querySelectorAll('.menu-swap').forEach(sel => sel.onchange = () => {
-        state.todayMenu = state.todayMenu || { lunch: 'm_spinach_pumpkin_tofu', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' };
-        state.todayMenu[sel.dataset.menuslot] = sel.value;
-        // Also auto-sync Today's log default food if untouched
-        const log = getLog(state.selectedDate);
+        const mDate = state.menuDate || TODAY;
+        state.dailyMenus = state.dailyMenus || {};
+        state.dailyMenus[mDate] = Object.assign({}, getMenuForDate(mDate));
+        state.dailyMenus[mDate][sel.dataset.menuslot] = sel.value;
+        // Also auto-sync that date's log default food
+        const log = getLog(mDate);
         const slotIdx = sel.dataset.menuslot === 'lunch' ? 1 : sel.dataset.menuslot === 'snack' ? 2 : 3;
         const opt = (sel.dataset.menuslot === 'snack' ? FRUIT_OPTIONS : MENU_OPTIONS).find(o => o.id === sel.value);
         if (log.meals[slotIdx] && opt) log.meals[slotIdx].food = opt.name.en;
         saveState(); render();
-        showToast('Updated today’s menu ✓');
+        showToast(`Updated ${mDate} menu ✓`);
       });
       document.querySelectorAll('.shopwin-btn').forEach(b => b.onclick = () => { state.shopWindow = b.dataset.shopwin; saveState(); render(); });
       document.querySelectorAll('.shop-check').forEach(cb => cb.onchange = () => { state.shopChecks = state.shopChecks || {}; state.shopChecks[cb.dataset.id] = cb.checked; saveState(); render(); });
