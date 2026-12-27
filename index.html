@@ -289,10 +289,12 @@
     }
 
     function normalizeCsvDate(str) {
-      const s = String(str || '').replace(/^["']|["']$/g, '').trim().replace(/\//g, '-');
-      const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-      if (!m) return null;
-      return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+      const s = String(str || '').replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim().replace(/\//g, '-');
+      let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+      m = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+      if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+      return null;
     }
 
     function parseAndMergeCsvLogs(csvText, overwrite = false) {
@@ -1588,10 +1590,14 @@
           ? Math.ceil(rawMax / 200) * 200
           : Math.max(4, Math.ceil(rawMax / 2) * 2);
         const yTicks = [maxVal, Math.round(maxVal * 0.75), Math.round(maxVal * 0.5), Math.round(maxVal * 0.25), 0];
-        const labelStep = range === 'monthly' ? 5 : 1;
         const chartH = 160;
         const rangeLbl = range === 'weekly' ? '7 Days' : range === 'monthly' ? selMonth : `${minMonth} → ${maxMonth} (Avg/day)`;
-        const innerWidthCls = range === 'monthly' ? 'min-w-[560px] sm:min-w-0 w-full' : 'w-full';
+        const innerWidthCls = range === 'monthly'
+          ? 'min-w-[760px] sm:min-w-0 w-full'
+          : range === 'all'
+            ? 'min-w-[400px] sm:min-w-0 w-full'
+            : 'min-w-[360px] sm:min-w-0 w-full';
+        const mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
         return `
           <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 sm:p-6 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1603,36 +1609,44 @@
             </div>
             <div class="pt-2 flex items-start">
               <!-- Pinned Y-Axis -->
-              <div class="w-9 sm:w-11 shrink-0 flex flex-col justify-between text-right pr-2 text-[10px] font-mono text-[var(--muted-foreground)] border-r border-[var(--border)] select-none" style="height:${chartH}px;">
+              <div class="w-10 sm:w-12 shrink-0 flex flex-col justify-between text-right pr-2 text-[11px] font-mono text-[var(--muted-foreground)] border-r border-[var(--border)] select-none" style="height:${chartH}px;">
                 ${yTicks.map(tk => `<span class="leading-none">${tk}</span>`).join('')}
               </div>
-              <!-- Scrollable Plot Area + X-Axis on small phones for 30-day charts -->
+              <!-- Scrollable Plot Area + X-Axis -->
               <div class="flex-1 min-w-0 overflow-x-auto no-scrollbar">
                 <div class="${innerWidthCls}">
                   <div class="relative border-b border-[var(--border)]" style="height:${chartH}px;">
                     ${[0.25, 0.5, 0.75, 1].map(p => `<div class="absolute inset-x-0 border-t border-[var(--border)]/50 pointer-events-none" style="bottom:${p * chartH}px;"></div>`).join('')}
                     ${targetVal ? `<div class="absolute inset-x-0 border-t border-dashed border-[var(--primary)]/70 pointer-events-none z-10" style="bottom:${(targetVal / maxVal) * chartH}px;"></div>` : ''}
-                    <div class="relative z-10 flex items-end gap-1 sm:gap-1.5 h-full pl-1 sm:pl-1.5">
+                    <div class="relative z-10 flex items-end gap-1.5 h-full px-1">
                       ${rows.map(r => {
                         const val = r[dataKey];
-                        const hPx = val > 0 ? Math.max(4, Math.round((val / maxVal) * (chartH - 14))) : 2;
+                        const hPx = val > 0 ? Math.max(4, Math.round((val / maxVal) * (chartH - 16))) : 2;
                         const showTopVal = val > 0 && (range !== 'monthly' || val === Math.max(...rows.map(x=>x[dataKey])));
                         return `
                           <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0" title="${esc(r.date)}: ${val} ${unit}">
-                            ${showTopVal ? `<span class="text-[9px] sm:text-[10px] font-mono text-[var(--muted-foreground)] mb-0.5 leading-none whitespace-nowrap">${val}</span>` : ''}
-                            <div class="w-full max-w-[28px] rounded-t-md transition-all duration-300 ${r.logged ? '' : 'opacity-25'}" style="height:${hPx}px; background:${val > 0 ? barColor : 'var(--border)'};"></div>
+                            ${showTopVal ? `<span class="text-[10px] font-mono text-[var(--muted-foreground)] mb-1 leading-none whitespace-nowrap">${val}</span>` : ''}
+                            <div class="w-full max-w-[30px] rounded-t-md transition-all duration-300 ${r.logged ? '' : 'opacity-25'}" style="height:${hPx}px; background:${val > 0 ? barColor : 'var(--border)'};"></div>
                           </div>
                         `;
                       }).join('')}
                     </div>
                   </div>
                   <!-- X-Axis Labels -->
-                  <div class="flex gap-1 sm:gap-1.5 pt-1.5 pl-1 sm:pl-1.5">
+                  <div class="flex gap-1.5 pt-2 px-1">
                     ${rows.map((r, idx) => {
-                      const showLbl = idx % labelStep === 0 || idx === rows.length - 1;
-                      const lblText = range === 'monthly' ? r.short.slice(3) : r.short;
+                      let showLbl = true;
+                      let lblText = r.short;
+                      if (range === 'monthly') {
+                        const dayNum = idx + 1;
+                        showLbl = dayNum === 1 || dayNum % 5 === 0 || idx === rows.length - 1;
+                        lblText = String(dayNum);
+                      } else if (range === 'all') {
+                        const mIdx = Number(r.date.slice(5, 7)) - 1;
+                        lblText = mNames[mIdx] || r.short;
+                      }
                       return `
-                        <div class="flex-1 text-center text-[9px] sm:text-[10px] font-mono text-[var(--muted-foreground)] whitespace-nowrap">
+                        <div class="flex-1 text-center text-[11px] font-mono text-[var(--muted-foreground)] whitespace-nowrap overflow-visible">
                           ${showLbl ? esc(lblText) : ''}
                         </div>
                       `;
@@ -1641,6 +1655,7 @@
                 </div>
               </div>
             </div>
+            ${range === 'monthly' ? `<div class="sm:hidden text-right text-[10px] text-[var(--muted-foreground)]">← Swipe chart to view all days →</div>` : ''}
           </section>
         `;
       };
@@ -1746,9 +1761,12 @@
             </summary>
             <div class="pt-3 space-y-2.5 text-xs">
               <textarea id="csv-import-box" rows="4" class="w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] font-mono text-xs" placeholder="2026-06-15,08:00 am,true,false,false,false,150,"></textarea>
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[var(--muted-foreground)]">${tShort({ en: 'Supports all dates from 2026-06-01 onward.', zh: '支援 2026-06-01 起所有日期。', tl: 'Suportado mula 2026-06-01.' })}</span>
-                <button id="btn-import-csv" class="px-4 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90">Import CSV</button>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[var(--muted-foreground)]">${tShort({ en: 'Data saves per device. Copy CSV on laptop → paste on phone to sync.', zh: '資料儲存在本機瀏覽器。可在電腦複製 CSV 再貼到手機同步。', tl: 'Naka-save sa device. I-copy sa laptop at i-paste sa phone.' })}</span>
+                <div class="flex flex-wrap gap-2">
+                  <button id="btn-export-csv" class="px-3.5 py-1.5 rounded-full bg-[var(--content)] border border-[var(--border)] font-medium hover:bg-[var(--accent)]/25">📤 Copy All Logs</button>
+                  <button id="btn-import-csv" class="px-4 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90">Import CSV</button>
+                </div>
               </div>
             </div>
           </details>
@@ -2188,6 +2206,25 @@
         saveState();
         render();
         showToast(`Saved ${qDate} ✓`);
+      };
+      const btnExportCsv = document.getElementById('btn-export-csv');
+      if (btnExportCsv) btnExportCsv.onclick = async () => {
+        const rows = ['date,time,wee,poo,med,bath,milk_ml,notes'];
+        Object.keys(state.dailyLogs || {}).sort().forEach(d => {
+          const log = state.dailyLogs[d];
+          (log.meals || []).forEach(m => {
+            if ((Number(m.milkMl)||0) > 0 || m.weewee || m.poopoo || m.notes) {
+              rows.push(`${d},${m.time || '08:00'},${!!m.weewee},${!!m.poopoo},false,false,${Number(m.milkMl)||0},${String(m.notes||'').replace(/,/g,';')}`);
+            }
+          });
+        });
+        const csv = rows.join('\n');
+        try { await navigator.clipboard.writeText(csv); showToast(`Copied ${rows.length - 1} rows ✓`); }
+        catch (e) {
+          const box = document.getElementById('csv-import-box');
+          if (box) { box.value = csv; box.select(); }
+          showToast('CSV placed in box — copy & paste to phone ✓');
+        }
       };
       const btnCsv = document.getElementById('btn-import-csv');
       if (btnCsv) btnCsv.onclick = () => {
