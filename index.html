@@ -96,7 +96,9 @@
       accent-color: var(--primary);
       flex-shrink: 0;
     }
-    /* Prevent iOS Safari auto-zoom when focusing inputs on phone */
+    /* Prevent iOS Safari auto-zoom & horizontal overflow on phone */
+    html, body { overflow-x: hidden; max-width: 100%; }
+    select, input, textarea { max-width: 100%; min-width: 0; }
     @media (max-width: 639px) {
       input[type="text"], input[type="number"], input[type="date"], input[type="time"], select, textarea {
         font-size: 16px !important;
@@ -114,7 +116,7 @@
     }
   </style>
 </head>
-<body class="text-[var(--foreground)] antialiased m-0 p-0" style="background-color: #FDF2F5;">
+<body class="text-[var(--foreground)] antialiased m-0 p-0 overflow-x-hidden" style="background-color: #FDF2F5;">
   <!-- Minimal Sticky Editorial Header -->
   <header class="sticky top-0 z-30 backdrop-blur-md border-b border-[var(--border)]" style="background-color: rgba(253, 242, 245, 0.94);">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 safe-top pb-2.5 space-y-2.5">
@@ -133,12 +135,17 @@
           </div>
         </button>
 
-        <!-- Compact Language Pill Switcher -->
-        <div class="no-print flex items-center gap-0.5 p-1 rounded-full bg-[var(--card)] border border-[var(--border)] shrink-0" role="group" aria-label="Language selector">
-          <button data-lang="all" class="lang-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-full transition-all whitespace-nowrap">三語</button>
-          <button data-lang="zh" class="lang-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-full transition-all whitespace-nowrap">廣</button>
-          <button data-lang="en" class="lang-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-full transition-all whitespace-nowrap">EN</button>
-          <button data-lang="tl" class="lang-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-full transition-all whitespace-nowrap">TL</button>
+        <!-- Compact Language Pill Switcher + Top-Right Refresh Icon -->
+        <div class="no-print flex items-center gap-1.5 shrink-0">
+          <div class="flex items-center gap-0.5 p-1 rounded-full bg-[var(--card)] border border-[var(--border)]" role="group" aria-label="Language selector">
+            <button data-lang="all" class="lang-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-full transition-all whitespace-nowrap">三語</button>
+            <button data-lang="zh" class="lang-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-full transition-all whitespace-nowrap">廣</button>
+            <button data-lang="en" class="lang-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-full transition-all whitespace-nowrap">EN</button>
+            <button data-lang="tl" class="lang-btn px-2 sm:px-2.5 py-1 text-xs font-medium rounded-full transition-all whitespace-nowrap">TL</button>
+          </div>
+          <button id="btn-app-refresh" title="Refresh app" aria-label="Refresh app" class="w-8 h-8 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--foreground)] hover:bg-[var(--content)] active:scale-95 transition-all">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          </button>
         </div>
       </div>
 
@@ -148,7 +155,7 @@
   </header>
 
   <!-- Main Editorial Canvas -->
-  <main id="app-main" class="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-28 sm:pb-20 space-y-10"></main>
+  <main id="app-main" class="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-28 sm:pb-20 space-y-10 overflow-x-hidden"></main>
 
   <!-- Subtle Footer -->
   <footer class="no-print hidden sm:block border-t border-[var(--border)] py-6 px-4 sm:px-6">
@@ -1946,6 +1953,15 @@
       document.getElementById('app-title').textContent = state.lang === 'all' ? "🌸 Elise To's Little Table · 寶寶小餐桌" : UI.title[state.lang];
       document.getElementById('app-subtitle').textContent = state.lang === 'all' ? '👶🏻 8.5–11 Months · HK FHS Guide · 繁 / EN / TL 💛' : UI.subtitle[state.lang];
       document.getElementById('brand-home').onclick = () => { state.activeTab = 'today'; saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      const btnRefresh = document.getElementById('btn-app-refresh');
+      if (btnRefresh) btnRefresh.onclick = () => {
+        showToast('Refreshing… ↻');
+        if (typeof caches !== 'undefined' && caches.keys) {
+          caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))).finally(() => window.location.reload());
+        } else {
+          window.location.reload();
+        }
+      };
 
       document.querySelectorAll('.lang-btn').forEach(btn => {
         const active = btn.dataset.lang === state.lang;
@@ -2111,13 +2127,13 @@
                 const hasExtra = !!(m.notes || m.fruit || (m.type === 'solid' && (m.texture || m.portion || m.mood)));
 
                 const foodSelectHtml = m.type === 'snack' ? `
-                  <select data-idx="${idx}" data-field="food" class="meal-inp flex-1 min-w-[160px] px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-medium">
+                  <select data-idx="${idx}" data-field="food" class="meal-inp w-full min-w-0 max-w-full truncate px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-medium">
                     <option value="">🍐 Fruit after milk...</option>
                     <option value="${esc(tSnack)}" ${m.food===tSnack?'selected':''}>⭐ ${esc(tSnack)}</option>
                     ${FRUIT_OPTIONS.map(o => `<option value="${esc(o.name.en)}" ${m.food===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
                     ${m.food && ![tSnack, ...FRUIT_OPTIONS.map(o=>o.name.en)].includes(m.food) ? `<option value="${esc(m.food)}" selected>${esc(m.food)}</option>` : ''}
                   </select>` : m.type === 'solid' ? `
-                  <select data-idx="${idx}" data-field="food" class="meal-inp flex-1 min-w-[160px] px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-medium">
+                  <select data-idx="${idx}" data-field="food" class="meal-inp w-full min-w-0 max-w-full truncate px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-medium">
                     <option value="">🥣 Pick meal...</option>
                     ${m.slot==='lunch'?`<option value="${esc(tLunch)}" ${m.food===tLunch?'selected':''}>⭐ ${esc(tLunch)}</option>`:''}
                     ${m.slot==='dinner'?`<option value="${esc(tDinner)}" ${m.food===tDinner?'selected':''}>⭐ ${esc(tDinner)}</option>`:''}
