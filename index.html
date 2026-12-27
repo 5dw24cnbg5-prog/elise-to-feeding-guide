@@ -2539,12 +2539,10 @@
         const rangeLbl = range === 'weekly' ? '7 Days' : range === 'monthly' ? selMonth : `${minMonth} → ${maxMonth} (Avg/day)`;
         const innerWidthCls = range === 'monthly'
           ? 'min-w-[760px] sm:min-w-0 w-full'
-          : range === 'all'
-            ? 'min-w-[400px] sm:min-w-0 w-full'
-            : 'min-w-[360px] sm:min-w-0 w-full';
+          : 'w-full';
         const mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
         return `
-          <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 sm:p-6 space-y-3">
+          <section class="min-w-0 w-full overflow-hidden bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 sm:p-6 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="font-serif-display text-base sm:text-xl font-semibold">${title}</h3>
               <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
@@ -2552,7 +2550,7 @@
                 <span>${esc(rangeLbl)} · Max: ${Math.max(0, ...rows.map(r=>r[dataKey]))} ${unit}</span>
               </div>
             </div>
-            <div class="pt-2 flex items-start">
+            <div class="pt-2 flex items-start min-w-0 w-full">
               <!-- Pinned Y-Axis -->
               <div class="w-10 sm:w-12 shrink-0 flex flex-col justify-between text-right pr-2 text-[11px] font-mono text-[var(--muted-foreground)] border-r border-[var(--border)] select-none" style="height:${chartH}px;">
                 ${yTicks.map(tk => `<span class="leading-none">${tk}</span>`).join('')}
@@ -2606,7 +2604,7 @@
       };
 
       return `
-        <div class="space-y-6 fade-in">
+        <div class="space-y-6 fade-in w-full min-w-0">
           <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
               <div class="kicker text-[var(--primary)] font-semibold">📊 ${tShort({ en: 'Daily Log Analytics · Since Jun 2026', zh: '每日紀錄圖表統計 · 2026年6月起', tl: 'Buod ng Log · Simula Jun 2026' })}</div>
@@ -2649,7 +2647,7 @@
 
           <!-- 3 Bar Charts -->
           ${renderBarChart(tShort({ en: range==='all' ? '🍼 Avg Milk / Day (ml)' : '🍼 Milk Content (ml / day)', zh: range==='all' ? '🍼 每月平均奶量 (ml/日)' : '🍼 每日總奶量 (ml)', tl: '🍼 Gatas bawat Araw (ml)' }), 'ml', 'milk', 720, 'var(--primary)', 600)}
-          <div class="grid md:grid-cols-2 gap-5">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5 min-w-0 w-full">
             ${renderBarChart(tShort({ en: range==='all' ? '💧 Avg Wee Wee / Day' : '💧 Wee Wee (diapers / day)', zh: range==='all' ? '💧 平均尿尿 (次/日)' : '💧 每日尿尿次數', tl: '💧 Wee Wee bawat Araw' }), '×', 'wee', 6, '#5B9BD5', null)}
             ${renderBarChart(tShort({ en: range==='all' ? '💩 Avg Poo Poo / Day' : '💩 Poo Poo (diapers / day)', zh: range==='all' ? '💩 平均便便 (次/日)' : '💩 每日便便次數', tl: '💩 Poo Poo bawat Araw' }), '×', 'poo', 4, '#C87D55', null)}
           </div>
