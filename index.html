@@ -182,6 +182,7 @@
       return {
         safetyChecks: {},
         scheduleChecks: {},
+        naps: { 0: 0, 1: 0, 2: 0, 3: 0 },
         meals: [
           { id: 'm1', slot: 'morning_milk', time: '07:30', type: 'milk', food: '', fruit: '', texture: '', portion: '', milkMl: 180, poopoo: false, weewee: true, mood: '', notes: '' },
           { id: 'm2', slot: 'lunch', time: '11:30', type: 'solid', food: lObj, fruit: '', texture: 'mashed', portion: 'half', milkMl: 0, poopoo: false, weewee: false, mood: '', notes: '' },
@@ -193,6 +194,13 @@
       };
     }
 
+    const VALID_TABS = ['today', 'shopping', 'summary', 'progress', 'recipes'];
+    function normalizeTab(tab) {
+      if (VALID_TABS.includes(tab)) return tab;
+      if (tab === 'intro' || tab === 'portions') return 'progress';
+      return 'today';
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('hk_baby_feeding_v1');
@@ -200,7 +208,7 @@
           const p = JSON.parse(raw);
           return {
             lang: p.lang || 'all',
-            activeTab: p.activeTab || 'overview',
+            activeTab: normalizeTab(p.activeTab || 'today'),
             scheduleMode: p.scheduleMode || 'transition',
             recipeFilter: p.recipeFilter || 'all',
             recipeServings: p.recipeServings || 1,
@@ -208,6 +216,7 @@
             builderProtein: p.builderProtein || 'tofu',
             selectedDate: p.selectedDate || TODAY,
             menuDate: p.menuDate || TODAY,
+            summaryRange: p.summaryRange || 'weekly',
             dailyMenus: p.dailyMenus || {},
             shopWindow: p.shopWindow || 'd1_3',
             shopChecks: p.shopChecks || {},
@@ -218,17 +227,21 @@
         }
       } catch (e) {}
       return {
-        lang: 'all', activeTab: 'overview', scheduleMode: 'transition',
+        lang: 'all', activeTab: 'today', scheduleMode: 'transition',
         recipeFilter: 'all', recipeServings: 1, builderStage: '8.5m',
         builderProtein: 'tofu', selectedDate: TODAY,
-        menuDate: TODAY, dailyMenus: {}, shopWindow: 'd1_3', shopChecks: {},
+        menuDate: TODAY, summaryRange: 'weekly', dailyMenus: {}, shopWindow: 'd1_3', shopChecks: {},
         introTracker: {}, dailyLogs: {}, replaceChecks: {}
       };
     }
 
     let state = loadState();
     function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
-    function getLog(d) { if (!state.dailyLogs[d]) state.dailyLogs[d] = defaultDailyLog(d); return state.dailyLogs[d]; }
+    function getLog(d) {
+      if (!state.dailyLogs[d]) state.dailyLogs[d] = defaultDailyLog(d);
+      if (!state.dailyLogs[d].naps) state.dailyLogs[d].naps = { 0: 0, 1: 0, 2: 0, 3: 0 };
+      return state.dailyLogs[d];
+    }
 
     let toastTimer;
     function showToast(msg) {
@@ -316,12 +329,11 @@
         tl: '👶🏻 HK FHS Gabay · Organic na Gulay · Magulang at Helper 💛'
       },
       tabs: [
-        { id: 'overview',  label: { en: '🏠 Today & Plan', zh: '🏠 今日餐單與計劃', tl: '🏠 Ngayon & Plano' } },
-        { id: 'portions',  label: { en: '🥣 Ingredients & Portions', zh: '🥣 食材與分量', tl: '🥣 Sangkap & Sukat' } },
-        { id: 'intro',     label: { en: '🍗 9m Protein Order', zh: '🍗 9個月試肉順序', tl: '🍗 Karne & Itlog' } },
-        { id: 'recipes',   label: { en: '🍲 Recipes', zh: '🍲 食譜備餐', tl: '🍲 Mga Resipe' } },
-        { id: 'checklist', label: { en: '📝 Daily Log', zh: '📝 每日紀錄', tl: '📝 Checklist' } },
-        { id: 'safety',    label: { en: '🛡️ Safety', zh: '🛡️ 安全營養', tl: '🛡️ Kaligtasan' } }
+        { id: 'today',    label: { en: '📝 TODAY', zh: '📝 今日', tl: '📝 Ngayon' } },
+        { id: 'shopping', label: { en: '🛒 Shopping List', zh: '🛒 買餸清單', tl: '🛒 Bibilhin' } },
+        { id: 'summary',  label: { en: '📊 Summary', zh: '📊 統計總結', tl: '📊 Buod' } },
+        { id: 'progress', label: { en: '📈 Progress', zh: '📈 試新進度', tl: '📈 Progreso' } },
+        { id: 'recipes',  label: { en: '🍲 Recipes', zh: '🍲 食譜', tl: '🍲 Mga Resipe' } }
       ]
     };
 
@@ -909,26 +921,24 @@
     // HEADER & NAV
     // =========================================================
     const TAB_ICONS = {
-      overview:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>',
-      portions:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l5.5 5.5"/></svg>',
-      intro:     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10Z"/></svg>',
-      recipes:   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16a8 8 0 0 1-16 0Z"/><path d="M12 3v4"/><path d="M8 20h8"/></svg>',
-      checklist: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
-      safety:    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/><path d="M12 9v4"/><path d="M12 16h.01"/></svg>'
+      today:    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+      shopping: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/><path d="M3 3h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.5L21 7H6"/></svg>',
+      summary:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="1"/><rect x="12" y="6" width="3" height="11" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/></svg>',
+      progress: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10Z"/></svg>',
+      recipes:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16a8 8 0 0 1-16 0Z"/><path d="M12 3v4"/><path d="M8 20h8"/></svg>'
     };
     const TAB_SHORT = {
-      overview:  { en: 'Plan', zh: '總覽', tl: 'Plano' },
-      portions:  { en: 'Portion', zh: '分量', tl: 'Sukat' },
-      intro:     { en: 'Intro', zh: '試新', tl: 'Karne' },
-      recipes:   { en: 'Recipes', zh: '食譜', tl: 'Resipe' },
-      checklist: { en: 'Log', zh: '紀錄', tl: 'Log' },
-      safety:    { en: 'Safety', zh: '安全', tl: 'Ligtas' }
+      today:    { en: 'TODAY', zh: '今日', tl: 'Ngayon' },
+      shopping: { en: 'Shopping', zh: '買餸', tl: 'Bibilhin' },
+      summary:  { en: 'Summary', zh: '統計', tl: 'Buod' },
+      progress: { en: 'Progress', zh: '進度', tl: 'Progreso' },
+      recipes:  { en: 'Recipes', zh: '食譜', tl: 'Resipe' }
     };
 
     function renderChrome() {
       document.getElementById('app-title').textContent = state.lang === 'all' ? "🌸 Elise To's Little Table · 寶寶小餐桌" : UI.title[state.lang];
       document.getElementById('app-subtitle').textContent = state.lang === 'all' ? '👶🏻 8.5–11 Months · HK FHS Guide · 繁 / EN / TL 💛' : UI.subtitle[state.lang];
-      document.getElementById('brand-home').onclick = () => { state.activeTab = 'overview'; saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      document.getElementById('brand-home').onclick = () => { state.activeTab = 'today'; saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
       document.querySelectorAll('.lang-btn').forEach(btn => {
         const active = btn.dataset.lang === state.lang;
@@ -954,7 +964,7 @@
 
       const bnav = document.getElementById('bottom-nav');
       if (bnav) {
-        bnav.innerHTML = `<div class="grid grid-cols-6 max-w-lg mx-auto px-1 pt-1.5">${UI.tabs.map(tab => {
+        bnav.innerHTML = `<div class="grid grid-cols-5 max-w-lg mx-auto px-1 pt-1.5">${UI.tabs.map(tab => {
           const active = tab.id === state.activeTab;
           const shortLbl = state.lang === 'zh' ? TAB_SHORT[tab.id].zh : state.lang === 'tl' ? TAB_SHORT[tab.id].tl : TAB_SHORT[tab.id].en;
           return `<button data-tab="${tab.id}" class="btab-btn flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl min-h-[46px] transition-colors ${
@@ -971,14 +981,41 @@
     }
 
     // =========================================================
-    // TAB 1: EDITORIAL OVERVIEW & SCHEDULE
+    // TAB 1: TODAY (DAILY LOG FIRST + NAP HOURS + MENU + SAFETY)
     // =========================================================
-    function renderOverview() {
-      const doneIntro = Object.values(state.introTracker).filter(v => v && v.status === 'passed').length;
-      const log = getLog(state.selectedDate);
-      const totalMilkToday = log.meals.reduce((s, m) => s + (Number(m.milkMl) || 0), 0);
-      const replaceChecked = REPLACE_CRITERIA.filter(c => state.replaceChecks[c.id]).length;
-      const sched = SCHEDULES[state.scheduleMode];
+    function renderToday() {
+      const date = state.selectedDate || TODAY;
+      const log = getLog(date);
+      const totalMilk = log.meals.reduce((s, m) => s + (Number(m.milkMl) || 0), 0);
+      const totalNapMins = [0, 1, 2, 3].reduce((s, k) => s + (Number(log.naps && log.naps[k]) || 0), 0);
+      const totalWee = log.meals.filter(m => m.weewee).length;
+      const totalPoo = log.meals.filter(m => m.poopoo).length;
+      const safetyDone = SAFETY_CHECKS.filter(c => log.safetyChecks[c.id]).length;
+      const recentDates = Object.keys(state.dailyLogs).sort().reverse().slice(0, 7);
+
+      const slotLabel = s => ({
+        morning_milk: { en: 'Morning Milk', zh: '早上奶', tl: 'Umaga Gatas' },
+        lunch: { en: 'Lunch (Solid + Milk)', zh: '午餐', tl: 'Tanghalian' },
+        afternoon_snack: { en: 'Afternoon Milk + Fruit', zh: '下午奶 ＋ 奶後水果', tl: 'Hapon Gatas + Prutas' },
+        dinner: { en: 'Dinner (Solid + Milk)', zh: '晚餐', tl: 'Hapunan' },
+        bedtime_milk: { en: 'Bedtime Milk', zh: '睡前奶', tl: 'Gatas Bago Matulog' }
+      }[s] || { en: s, zh: s, tl: s });
+
+      const napLabels = [
+        { en: 'Morning Nap', zh: '早睡', tl: 'Umaga Nap' },
+        { en: 'Midday Nap', zh: '午睡', tl: 'Tanghali Nap' },
+        { en: 'Afternoon Nap', zh: '下午睡', tl: 'Hapon Nap' },
+        { en: 'Evening Nap', zh: '黃昏睡', tl: 'Gabi Nap' }
+      ];
+      const napChoices = [
+        { v: 0, label: { en: 'No nap', zh: '無睡', tl: 'Walang nap' } },
+        { v: 30, label: { en: '30 mins', zh: '30 分鐘', tl: '30 mins' } },
+        { v: 45, label: { en: '45 mins', zh: '45 分鐘', tl: '45 mins' } },
+        { v: 60, label: { en: '60 mins (1 hr)', zh: '60 分鐘 (1小時)', tl: '60 mins (1 hr)' } },
+        { v: 75, label: { en: '75 mins (1h 15m)', zh: '75 分鐘 (1小時15分)', tl: '75 mins' } },
+        { v: 90, label: { en: '90 mins (1.5 hrs)', zh: '90 分鐘 (1.5小時)', tl: '90 mins (1.5 hrs)' } }
+      ];
+      const milkChoices = [0, 30, 60, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 200, 210, 240];
 
       const mDate = state.menuDate || TODAY;
       const tm = getMenuForDate(mDate);
@@ -987,23 +1024,195 @@
       const lunchM = getMenuObj(tm.lunch);
       const snackM = getFruitObj(tm.snack);
       const dinnerM = getMenuObj(tm.dinner);
-      const shopWin = SHOPPING_WINDOWS[state.shopWindow] || SHOPPING_WINDOWS.d1_3;
       const activePlan = TWO_WEEK_PLAN.find(p => p.date === mDate);
 
       return `
-        <div class="space-y-10 fade-in">
-          <!-- 1. TODAY'S SUGGESTED MENU (DIFFERENT EVERY DAY!) -->
+        <div class="space-y-8 fade-in">
+          <!-- 1. DAILY LOG FIRST (07:30 – 21:00) -->
+          <section class="space-y-4">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <div class="kicker font-semibold text-[var(--primary)]">📝 ${tShort({ en: '07:30 – 21:00 · Parent ↔ Helper Log', zh: '07:30 – 21:00 · 每日進食及睡眠紀錄', tl: '07:30 – 21:00 · Talaan Ngayon' })}</div>
+                <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: 'Today’s Daily Log 🌸', zh: 'Elise 今日紀錄 🌸', tl: 'Daily Log Ngayon 🌸' })}</h2>
+              </div>
+              <div class="no-print flex flex-wrap items-center gap-2">
+                <input id="log-date" type="date" value="${esc(date)}" class="px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium" />
+                <button id="btn-copy-wa" class="px-3.5 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">Copy WhatsApp</button>
+                <button id="btn-print" class="px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium hover:bg-[var(--content)]">Print</button>
+              </div>
+            </div>
+
+            <!-- Compact Milk, Diaper & Nap KPI Strip -->
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 sm:p-5 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-baseline gap-3">
+                  <span class="kicker text-[var(--muted-foreground)]">${tShort({ en: 'Total Milk', zh: '今日總奶量', tl: 'Gatas' })}</span>
+                  <span id="milk-total-val" class="font-serif-display text-2xl font-semibold tabular-nums">${totalMilk} ml</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <span class="px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)]">💧 Wee: <strong id="wee-total-val">${totalWee}</strong></span>
+                  <span class="px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)]">💩 Poo: <strong id="poo-total-val">${totalPoo}</strong></span>
+                  <span class="px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)]">💤 Nap: <strong id="nap-total-val">${totalNapMins >= 60 ? `${(totalNapMins/60).toFixed(1).replace('.0','')}h` : `${totalNapMins}m`}</strong></span>
+                </div>
+              </div>
+              <div class="h-2 w-full rounded-full bg-[var(--content)] overflow-hidden">
+                <div id="milk-total-bar" class="h-full transition-all duration-300" style="width:${Math.min(100,(totalMilk/960)*100)}%; background:${totalMilk<=620?'var(--success)':'var(--primary)'};"></div>
+              </div>
+              <div id="milk-total-hint" class="text-xs text-[var(--muted-foreground)]">${totalMilk<=600&&totalMilk>=450?'✓ Within 9–11m target (500–600 ml)':totalMilk>600?`Transitioning · Goal 500–600 ml (−${totalMilk-600} ml)`:'Log milk feeds below'}</div>
+            </div>
+
+            <!-- Meal-by-Meal 07:30–21:00 Cards with Minimal Nap Row Between Meals -->
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-3xl divide-y divide-[var(--border)]">
+              ${log.meals.map((m, idx) => {
+                const tmDay = getMenuForDate(date);
+                const tLunch = (MENU_OPTIONS.find(o=>o.id===tmDay.lunch)||MENU_OPTIONS[0]).name.en;
+                const tDinner = (MENU_OPTIONS.find(o=>o.id===tmDay.dinner)||MENU_OPTIONS[1]).name.en;
+                const tSnack = (FRUIT_OPTIONS.find(o=>o.id===tmDay.snack)||FRUIT_OPTIONS[0]).name.en;
+                const curMilk = Number(m.milkMl) || 0;
+                const foodList = m.type === 'snack' ? FRUIT_OPTIONS : MENU_OPTIONS;
+                const curNap = Number(log.naps && log.naps[idx]) || 0;
+
+                const milkSelectHtml = `
+                  <div class="flex items-center gap-1.5 text-xs">
+                    <span class="text-[var(--muted-foreground)]">🍼 Milk:</span>
+                    <select data-idx="${idx}" data-field="milkMl" class="meal-inp px-3 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-mono font-semibold">
+                      ${milkChoices.map(v => `<option value="${v}" ${curMilk===v?'selected':''}>${v} ml</option>`).join('')}
+                      ${!milkChoices.includes(curMilk) ? `<option value="${curMilk}" selected>${curMilk} ml</option>` : ''}
+                    </select>
+                  </div>`;
+
+                const fruitAfterMilkHtml = m.type === 'snack' ? `
+                  <div class="text-xs space-y-1">
+                    <div class="text-[var(--muted-foreground)] font-medium">🍐 ${tShort({ en: 'Fruit After Milk:', zh: '奶後水果：', tl: 'Prutas Pagkatapos ng Gatas:' })}</div>
+                    <select data-idx="${idx}" data-field="food" class="meal-inp w-full px-3.5 py-2 rounded-full bg-[var(--background)] border border-[var(--border)] font-medium">
+                      <option value="">-- Pick Fruit After Milk · 揀奶後水果 --</option>
+                      <option value="${esc(tSnack)}" ${m.food===tSnack?'selected':''}>⭐ Today’s Fruit: ${esc(tSnack)}</option>
+                      ${FRUIT_OPTIONS.map(o => `<option value="${esc(o.name.en)}" ${m.food===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
+                      ${m.food && ![tSnack, ...FRUIT_OPTIONS.map(o=>o.name.en)].includes(m.food) ? `<option value="${esc(m.food)}" selected>${esc(m.food)}</option>` : ''}
+                    </select>
+                  </div>` : '';
+
+                const solidPickboxHtml = m.type === 'solid' ? `
+                  <div class="grid sm:grid-cols-3 gap-2 text-xs">
+                    <select data-idx="${idx}" data-field="food" class="meal-inp sm:col-span-3 px-3.5 py-2 rounded-full bg-[var(--background)] border border-[var(--border)] font-medium">
+                      <option value="">-- Pick from Today’s Menu · 揀今日食物 --</option>
+                      ${m.slot==='lunch'?`<option value="${esc(tLunch)}" ${m.food===tLunch?'selected':''}>⭐ Today’s Lunch: ${esc(tLunch)}</option>`:''}
+                      ${m.slot==='dinner'?`<option value="${esc(tDinner)}" ${m.food===tDinner?'selected':''}>⭐ Today’s Dinner: ${esc(tDinner)}</option>`:''}
+                      ${foodList.map(o => `<option value="${esc(o.name.en)}" ${m.food===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
+                      ${m.food && ![tLunch, tDinner, ...foodList.map(o=>o.name.en)].includes(m.food) ? `<option value="${esc(m.food)}" selected>${esc(m.food)}</option>` : ''}
+                    </select>
+                    <select data-idx="${idx}" data-field="fruit" class="meal-inp sm:col-span-3 px-3.5 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
+                      <option value="">🍐 Optional Fruit After Meal · 可選餐後水果</option>
+                      ${FRUIT_OPTIONS.map(o => `<option value="${esc(o.name.en)}" ${m.fruit===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
+                    </select>
+                    <select data-idx="${idx}" data-field="texture" class="meal-inp px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
+                      <option value="">Texture · 質感</option>
+                      <option value="smooth" ${m.texture==='smooth'?'selected':''}>Smooth · 幼滑</option>
+                      <option value="mashed" ${m.texture==='mashed'?'selected':''}>Mashed · 泥蓉</option>
+                      <option value="lumps" ${m.texture==='lumps'?'selected':''}>Soft lumps · 軟粒</option>
+                      <option value="chopped" ${m.texture==='chopped'?'selected':''}>Minced · 幼碎</option>
+                    </select>
+                    <select data-idx="${idx}" data-field="portion" class="meal-inp px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
+                      <option value="">Portion · 食量</option>
+                      <option value="few_tsp" ${m.portion==='few_tsp'?'selected':''}>1–2 tsp</option>
+                      <option value="quarter" ${m.portion==='quarter'?'selected':''}>¼ bowl</option>
+                      <option value="half" ${m.portion==='half'?'selected':''}>½ bowl</option>
+                      <option value="three_q" ${m.portion==='three_q'?'selected':''}>¾ bowl</option>
+                      <option value="full" ${m.portion==='full'?'selected':''}>1 bowl</option>
+                    </select>
+                    <select data-idx="${idx}" data-field="mood" class="meal-inp px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
+                      <option value="">Reaction · 反應</option>
+                      <option value="loved" ${m.mood==='loved'?'selected':''}>😊 Loved it</option>
+                      <option value="ok" ${m.mood==='ok'?'selected':''}>🙂 Ate OK</option>
+                      <option value="tired" ${m.mood==='tired'?'selected':''}>😐 Tired chewing</option>
+                      <option value="refused" ${m.mood==='refused'?'selected':''}>🙁 Refused</option>
+                      <option value="gagged" ${m.mood==='gagged'?'selected':''}>😮 Gagged slightly</option>
+                    </select>
+                  </div>` : '';
+
+                const napStripHtml = idx < log.meals.length - 1 ? `
+                  <div class="px-4 py-1.5 bg-[var(--content)]/45 flex items-center justify-between gap-2 text-xs">
+                    <span class="text-[var(--muted-foreground)] font-medium">💤 ${tShort(napLabels[idx])}</span>
+                    <select data-napidx="${idx}" class="nap-sel px-2.5 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium">
+                      ${napChoices.map(nc => `<option value="${nc.v}" ${curNap===nc.v?'selected':''}>${tShort(nc.label)}</option>`).join('')}
+                    </select>
+                  </div>` : '';
+
+                return `
+                <div class="p-4 sm:p-5 space-y-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                      <input type="time" data-idx="${idx}" data-field="time" value="${esc(m.time)}" class="meal-inp px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-mono" />
+                      <span class="text-sm font-semibold">${tShort(slotLabel(m.slot))}</span>
+                    </div>
+                    ${milkSelectHtml}
+                  </div>
+
+                  <!-- Diaper Check Before Meal -->
+                  <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="text-[var(--muted-foreground)]">🧷 ${tShort({ en: 'Diaper:', zh: '換片：', tl: 'Diaper:' })}</span>
+                    <label class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border cursor-pointer transition-colors ${m.poopoo?'bg-[var(--warning)]/20 border-[var(--warning)]':'bg-[var(--background)] border-[var(--border)]'}">
+                      <input type="checkbox" class="big-check meal-chk" data-idx="${idx}" data-field="poopoo" ${m.poopoo?'checked':''} />
+                      <span>💩 Poopoo · 便便</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border cursor-pointer transition-colors ${m.weewee?'bg-[var(--primary)]/15 border-[var(--primary)]':'bg-[var(--background)] border-[var(--border)]'}">
+                      <input type="checkbox" class="big-check meal-chk" data-idx="${idx}" data-field="weewee" ${m.weewee?'checked':''} />
+                      <span>💧 Wee Wee · 尿尿</span>
+                    </label>
+                  </div>
+
+                  ${fruitAfterMilkHtml}
+                  ${solidPickboxHtml}
+                  <input type="text" data-idx="${idx}" data-field="notes" value="${esc(m.notes)}" placeholder="Notes (e.g. finished well / custom food)..." class="meal-inp w-full px-3.5 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs placeholder:text-[var(--placeholder)]" />
+                </div>
+                ${napStripHtml}`;
+              }).join('')}
+            </div>
+
+            <!-- End-of-Day Review -->
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 sm:p-5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-serif-display text-lg font-semibold">${tShort({ en: 'End-of-Day Review', zh: '每日檢討與回覆', tl: 'Review ng Araw' })}</h3>
+                <div class="flex flex-wrap gap-2 text-xs">
+                  <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] cursor-pointer"><input type="checkbox" class="big-check rev-check" data-field="vitD" ${log.review.vitD?'checked':''}/><span>Vit D</span></label>
+                  <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] cursor-pointer"><input type="checkbox" class="big-check rev-check" data-field="waterCup" ${log.review.waterCup?'checked':''}/><span>💧 Cup water</span></label>
+                </div>
+              </div>
+              <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
+                <select data-field="stool" class="rev-inp px-3 py-2 rounded-full bg-[var(--background)] border border-[var(--border)]">
+                  <option value="normal" ${log.review.stool==='normal'?'selected':''}>Poop: Normal</option>
+                  <option value="soft" ${log.review.stool==='soft'?'selected':''}>Poop: Soft/bits</option>
+                  <option value="hard" ${log.review.stool==='hard'?'selected':''}>Poop: Hard</option>
+                  <option value="diarrhea" ${log.review.stool==='diarrhea'?'selected':''}>Poop: Diarrhea</option>
+                  <option value="blood" ${log.review.stool==='blood'?'selected':''}>⚠️ Blood/mucus</option>
+                </select>
+                <select data-field="allergy" class="rev-inp px-3 py-2 rounded-full bg-[var(--background)] border border-[var(--border)]">
+                  <option value="none" ${log.review.allergy==='none'?'selected':''}>Allergy: None ✓</option>
+                  <option value="rash" ${log.review.allergy==='rash'?'selected':''}>⚠️ Rash/hives</option>
+                  <option value="swelling" ${log.review.allergy==='swelling'?'selected':''}>🚨 Swelling!</option>
+                  <option value="vomit" ${log.review.allergy==='vomit'?'selected':''}>⚠️ Vomiting</option>
+                </select>
+                <textarea data-field="helperNote" rows="2" class="rev-inp w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] placeholder:text-[var(--placeholder)]" placeholder="Helper notes (Auntie)...">${esc(log.review.helperNote)}</textarea>
+                <textarea data-field="parentNote" rows="2" class="rev-inp w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] placeholder:text-[var(--placeholder)]" placeholder="Parent review / tomorrow’s plan...">${esc(log.review.parentNote)}</textarea>
+              </div>
+              ${recentDates.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${recentDates.map(d => {
+                const ml = (state.dailyLogs[d].meals||[]).reduce((s,m)=>s+(Number(m.milkMl)||0),0);
+                return `<button data-pickdate="${d}" class="pickdate-btn px-2.5 py-1 rounded-full text-xs border ${d===date?'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)]':'bg-[var(--background)] border-[var(--border)]'}">${esc(d)} · ${ml} ml</button>`;
+              }).join('')}</div>` : ''}
+            </div>
+          </section>
+
+          <!-- 2. TODAY'S SUGGESTED MENU (2-DAY BATCH BLOCKS) -->
           <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-7 space-y-5">
             <div class="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <div class="kicker font-semibold text-[var(--primary)]">📅 ${esc(mDate)} ${activePlan ? `· ${activePlan.block} (${activePlan.label})` : ''} · ${tShort({ en: '2 Meals per 2 Days · All Veg Organic', zh: '每2日重複同一組午／晚餐 · 全部蔬菜選有機', tl: '2 Pagkain bawat 2 Araw · Lahat Organic' })}</div>
                 <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${mDate === TODAY ? tShort({ en: 'Today’s Suggested Menu 🥣', zh: 'Elise 今日建議餐單 🥣', tl: 'Menu Ngayong Araw 🥣' }) : `${esc(activePlan ? activePlan.label : mDate)} Menu 🥣`}</h2>
-                <p class="text-xs text-[var(--muted-foreground)] mt-1">${tShort({ en: 'Repeats every 2 days (easy batch prep! Blanch organic spinach fresh each day). Tap any day or swap below.', zh: '每2日重複同一組午晚餐（方便備餐！有機菠菜葉每日新鮮焯1–3分鐘即可）。可隨時點擊日期或換其他菜式。', tl: 'Umuulit bawat 2 araw (madaling ihanda! Sariwang pakuluan ang organic spinach araw-araw).' })}</p>
+                <p class="text-xs text-[var(--muted-foreground)] mt-1">${tShort({ en: 'Repeats every 2 days (easy batch prep! Blanch organic spinach fresh each day). Fruit comes after afternoon milk.', zh: '每2日重複同一組午晚餐（方便備餐！有機菠菜葉每日新鮮焯1–3分鐘即可）。下午水果於飲奶後食用。', tl: 'Umuulit bawat 2 araw. Ang prutas ay pagkatapos ng gatas sa hapon.' })}</p>
               </div>
-              <button data-goto="checklist" class="goto-btn no-print px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">📝 ${tShort({ en: 'Log Today’s Meals', zh: '去今日紀錄打剔', tl: 'I-log Ngayon' })} →</button>
+              <button data-goto="shopping" class="goto-btn no-print px-4 py-2 rounded-full bg-[var(--content)] border border-[var(--border)] text-xs font-medium hover:bg-[var(--accent)]/25">🛒 ${tShort({ en: 'Shopping List', zh: '買餸清單', tl: 'Bibilhin' })} →</button>
             </div>
 
-            <!-- 15-Day Rotating Menu Switcher Strip -->
             <div class="no-print flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
               ${TWO_WEEK_PLAN.map(p => {
                 const isSel = p.date === mDate;
@@ -1022,7 +1231,7 @@
                 ${ingredientVisual(lunchM.photos, lunchM.name.en, 'aspect-[4/3]')}
                 <div class="p-4 space-y-2.5 flex-1 flex flex-col justify-between">
                   <div class="space-y-1">
-                    <div class="kicker font-semibold text-[var(--primary)]">🥣 ${tShort({ en: 'Lunch · 11:30', zh: '午餐 · 11:30', tl: 'Tanghalian' })}</div>
+                    <div class="kicker font-semibold text-[var(--primary)]">🥣 ${tShort({ en: 'Lunch · 11:30', zh: '午餐 · 11:30', tl: 'Tanghalian · 11:30' })}</div>
                     <h3 class="font-serif-display text-base font-semibold leading-snug">${t(lunchM.name)}</h3>
                     <p class="text-xs text-[var(--muted-foreground)]">${t(lunchM.note)}</p>
                   </div>
@@ -1035,14 +1244,14 @@
                 </div>
               </div>
 
-              <!-- Afternoon Fruit Snack Card -->
+              <!-- Afternoon Milk + Fruit After Milk Card -->
               <div class="bg-[var(--background)] border border-[var(--border)] rounded-2xl overflow-hidden flex flex-col">
                 ${ingredientVisual(snackM.photos, snackM.name.en, 'aspect-[4/3]')}
                 <div class="p-4 space-y-2.5 flex-1 flex flex-col justify-between">
                   <div class="space-y-1">
-                    <div class="kicker font-semibold text-[var(--primary)]">🍐 ${tShort({ en: 'Fruit Snack · 14:45', zh: '水果茶點 · 14:45', tl: 'Prutas · 14:45' })}</div>
+                    <div class="kicker font-semibold text-[var(--primary)]">🍼 Milk → 🍐 Fruit After Milk · 14:45</div>
                     <h3 class="font-serif-display text-base font-semibold leading-snug">${t(snackM.name)}</h3>
-                    <p class="text-xs text-[var(--muted-foreground)]">${tShort({ en: 'Serve with 1–2 sips boiled water in cup + 180 ml milk.', zh: '配1–2口白開水（學飲杯）及180毫升奶。', tl: 'Sabayan ng 1–2 lagok tubig + 180 ml gatas.' })}</p>
+                    <p class="text-xs text-[var(--muted-foreground)]">${tShort({ en: 'Give milk first (180 ml), then offer fruit mash + 1–2 sips cup water.', zh: '先飲奶 (180毫升)，奶後吃水果蓉 ＋ 1–2口白開水。', tl: 'Gatas muna (180 ml), pagkatapos ang prutas + 1–2 lagok tubig.' })}</p>
                   </div>
                   <div class="pt-2 border-t border-[var(--border)] no-print">
                     <label class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">🔄 ${tShort({ en: 'Swap Fruit:', zh: '換其他水果：', tl: 'Palitan:' })}</label>
@@ -1071,26 +1280,56 @@
                 </div>
               </div>
             </div>
-
-            <!-- Coming 2 Weeks + 9m Sequence Summary Bar -->
-            <div class="grid md:grid-cols-2 gap-3 pt-1 text-xs">
-              <div class="p-3.5 rounded-2xl bg-[var(--content)]/60 border border-[var(--border)] space-y-1">
-                <div class="font-semibold">🥬 ${tShort({ en: 'Coming 2 Weeks (All Veg ORGANIC):', zh: '未來兩週食材 (蔬菜全選有機)：', tl: 'Susunod na 2 Linggo (Organic Gulay):' })}</div>
-                <div>1. Organic Spinach 有機菠菜 · 2. Organic Eggplant 有機茄子 · 3. Organic Pumpkin 有機南瓜 · 4. Organic Carrot 有機紅蘿蔔 · 5. Organic Sweet Corn 有機粟米 (過篩) · 6. Tofu 豆腐</div>
-              </div>
-              <div class="p-3.5 rounded-2xl bg-[var(--content)]/60 border border-[var(--border)] space-y-1">
-                <div class="font-semibold">🍗 ${tShort({ en: 'From 10 Jan (9.0m) Protein Order · 🚫 Skip All Nuts:', zh: '1月10日起試肉順序 · 🚫 暫停所有果仁：', tl: 'Simula Jan 10 (9.0m) · 🚫 Walang Nuts:' })}</div>
-                <div>Chicken 雞肉 → Pork 豬肉 → Salmon 三文魚 → Other Low-Mercury Fish 其他魚 → Beef 牛肉 → Egg 雞蛋 (最後). <strong class="text-[var(--error)]">Skip all nuts!</strong></div>
-              </div>
-            </div>
           </section>
 
-          <!-- 2. 3-DAY ADVANCE SHOPPING LIST (WITH PHOTOS) -->
+          <!-- 3. PREP & MEALTIME SAFETY (MOVED TO TODAY) -->
+          <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-7 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="kicker text-[var(--primary)] font-semibold">🛡️ ${tShort({ en: 'Helper Daily Check', zh: '姐姐每日安全核對', tl: 'Araw-araw na Kaligtasan' })}</div>
+                <h3 class="font-serif-display text-xl sm:text-2xl font-semibold mt-0.5">${tShort({ en: 'Prep & Mealtime Safety', zh: '備餐及安全清單', tl: 'Checklist sa Kaligtasan' })}</h3>
+              </div>
+              <span class="text-xs font-semibold px-3 py-1 rounded-full bg-[var(--content)]">${safetyDone}/${SAFETY_CHECKS.length}</span>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-2.5">
+              ${SAFETY_CHECKS.map(c => `
+                <label class="flex items-start gap-3 p-3.5 rounded-2xl bg-[var(--background)] border border-[var(--border)] cursor-pointer hover:border-[var(--primary)]/40 transition-colors">
+                  <input type="checkbox" class="big-check mt-0.5 safety-check" data-id="${c.id}" ${log.safetyChecks[c.id]?'checked':''} />
+                  <span class="text-xs">${t(c.label)}</span>
+                </label>
+              `).join('')}
+            </div>
+            <details class="pt-2 border-t border-[var(--border)]">
+              <summary class="flex items-center justify-between text-xs font-semibold text-[var(--error)] py-1">
+                <span>⚠️ ${tShort({ en: 'Foods to Avoid Under 1 Year & Hunger/Fullness Cues', zh: '1歲以下禁食清單及飽餓信號', tl: 'Mga Dapat Iwasan (<1 yr)' })}</span>
+                <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-3 text-xs">
+                ${AVOID_ITEMS.map(a => `
+                  <div class="p-3 rounded-2xl bg-[var(--background)] border border-[var(--error)]/25 space-y-1">
+                    <div class="font-semibold">${a.icon} ${tShort(a.title)}</div>
+                    <p class="text-[var(--muted-foreground)]">${t(a.desc)}</p>
+                  </div>
+                `).join('')}
+              </div>
+            </details>
+          </section>
+        </div>
+      `;
+    }
+
+    // =========================================================
+    // TAB 2: SHOPPING LIST (3-DAY ADVANCE + INGREDIENT PHOTOS)
+    // =========================================================
+    function renderShopping() {
+      const shopWin = SHOPPING_WINDOWS[state.shopWindow] || SHOPPING_WINDOWS.d1_3;
+      return `
+        <div class="space-y-8 fade-in">
           <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-7 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div class="kicker text-[var(--primary)] font-semibold">🛒 ${tShort({ en: 'Suggested: Buy 3 Days in Advance', zh: '建議每3天提前買一次', tl: 'Bumili ng 3 Araw na Advance' })}</div>
-                <h3 class="font-serif-display text-xl sm:text-2xl font-semibold mt-0.5">${tShort({ en: '3-Day Advance Shopping List (Organic Veg)', zh: '提前3天買菜清單（有機蔬菜）', tl: 'Listahan ng Pamimili (3 Araw)' })}</h3>
+                <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: '3-Day Advance Shopping List (Organic Veg)', zh: '提前3天買菜清單（有機蔬菜）', tl: 'Listahan ng Pamimili (3 Araw)' })}</h2>
               </div>
               <div class="no-print flex flex-wrap gap-1 p-1 rounded-full bg-[var(--content)] border border-[var(--border)]">
                 ${Object.keys(SHOPPING_WINDOWS).map(wk => `
@@ -1117,107 +1356,260 @@
             </div>
           </section>
 
-          <!-- Editorial Hero Split -->
-          <section class="grid lg:grid-cols-12 gap-6 lg:gap-8 items-center">
-            <div class="lg:col-span-7 overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--card)] photo-card">
-              <div class="aspect-[16/10] w-full overflow-hidden">
-                <img src="${PHOTOS.hero}" alt="Golden pumpkin congee with finely minced chicken, choy sum, and mashed papaya" class="w-full h-full object-cover" />
-              </div>
-            </div>
-            <div class="lg:col-span-5 space-y-4">
-              <div class="kicker font-semibold text-[var(--primary)]">🎂 DOB: 10 Apr 2026 · ${tShort({ en: 'Turns 9m on 10 Jan 2027', zh: '1月10日滿9個月', tl: '9 Buwan sa Jan 10, 2027' })}</div>
-              <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold leading-tight">${t({ en: 'Elise’s Plan: Poopoo Foods, 3 Milks & 9m Meat/Fish 🥣', zh: 'Elise 飲食計劃：暢便食材、減至3餐奶、滿9個月試肉魚 🥣', tl: 'Plano ni Elise: Pampalambot ng Dumi, 3 Gatas & Karne sa 9m 🥣' })}</h2>
-              <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
-                ${t({ en: 'Now → 9 Jan: Focus on poopoo-friendly fruits 🍐, tofu, oats & organic veg while pushing from 5 milks → 3–4 milks. On 10 Jan (9.0m): start Chicken → Pork → Salmon → Other Fish → Beef → Egg.', zh: '現時至1月9日：多吃暢便水果 🍐、豆腐、燕麥及有機蔬菜，準備減至3–4餐奶。1月10日滿9個月起試雞肉 → 豬肉 → 三文魚 → 魚 → 牛 → 蛋。', tl: 'Ngayon → Jan 9: Pokus sa prutas na pampadumi 🍐, tokwa, oats at organic gulay. Sa Jan 10: Manok → Baboy → Salmon → Isda → Baka → Itlog.' })}
-              </p>
-              <div class="flex flex-wrap gap-2 pt-1 no-print">
-                <button data-goto="intro" class="goto-btn px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 transition-opacity">🗓️ ${tShort({ en: '10 Jan Protein Plan', zh: '1月10日試肉順序', tl: 'Plano sa Jan 10' })} →</button>
-                <button data-goto="recipes" class="goto-btn px-4 py-2 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium hover:bg-[var(--content)] transition-colors">🍲 ${tShort({ en: 'Browse 17 Recipes', zh: '瀏覽17個食譜', tl: '17 Resipe' })}</button>
-              </div>
-            </div>
-          </section>
-
-          <!-- Clean Typographic KPI Strip (no nested box clutter) -->
-          <section class="grid grid-cols-2 md:grid-cols-4 gap-y-5 gap-x-6 py-5 border-y border-[var(--border)]">
-            <div>
-              <div class="kicker text-[var(--muted-foreground)]">🎂 ${tShort({ en: 'Elise’s Age', zh: '寶寶月齡', tl: 'Edad ni Elise' })}</div>
-              <div class="font-serif-display text-2xl font-semibold mt-1 tabular-nums">8m 17d</div>
-              <div class="text-xs text-[var(--muted-foreground)]">9.0m on 10 Jan 2027</div>
-            </div>
-            <div>
-              <div class="kicker text-[var(--muted-foreground)]">🍼 ${tShort({ en: 'Push to 3 Milks', zh: '目標減至3餐奶', tl: 'Target: 3 Gatas' })}</div>
-              <div class="font-serif-display text-2xl font-semibold mt-1 tabular-nums">3 × 180–200</div>
-              <div class="text-xs text-[var(--muted-foreground)]">540–600 ml / day</div>
-            </div>
-            <div>
-              <div class="kicker text-[var(--muted-foreground)]">🍐 ${tShort({ en: 'Poopoo Helpers', zh: '暢便關鍵', tl: 'Para sa Pagdumi' })}</div>
-              <div class="font-serif-display text-2xl font-semibold mt-1">Fiber + 💧 + Oil</div>
-              <div class="text-xs text-[var(--muted-foreground)]">${tShort({ en: 'Papaya, pear, oats, cup water', zh: '木瓜、啤梨、燕麥、飲水', tl: 'Papaya, peras, oats, tubig' })}</div>
-            </div>
-            <div>
-              <div class="kicker text-[var(--muted-foreground)]">📝 ${tShort({ en: 'Today Logged', zh: '今日紀錄', tl: 'Naitala Ngayon' })}</div>
-              <div class="font-serif-display text-2xl font-semibold mt-1 tabular-nums">${totalMilkToday} ml</div>
-              <div class="text-xs text-[var(--muted-foreground)]">${esc(state.selectedDate)}</div>
-            </div>
-          </section>
-
-          <!-- Poopoo Helper Spotlight Card -->
-          <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-6 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div class="kicker text-[var(--primary)] font-semibold">💩 ${tShort({ en: 'Happy Tummy & Smooth Poopoo', zh: '暢便防便秘食材推薦', tl: 'Pagkain na Tumutulong sa Pagdumi' })}</div>
-                <h3 class="font-serif-display text-xl font-semibold mt-0.5">${tShort({ en: 'Best HK FHS Foods to Help Elise Poopoo', zh: '香港常見高纖暢便食物配搭', tl: 'Mga Pagkaing Pampalambot ng Dumi' })}</h3>
-              </div>
-              <span class="text-xs px-3 py-1 rounded-full bg-[var(--content)] font-medium">💧 + 1–2 sips water/meal</span>
-            </div>
-            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <div class="p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] space-y-1">
-                <div class="font-semibold">🍐 ${tShort({ en: 'Poopoo Fruits', zh: '暢便水果', tl: 'Prutas' })}</div>
-                ${t({ en: 'Ripe papaya, pear (grated), dragon fruit, plum/prune, kiwi, ripe banana.', zh: '熟木瓜、磨蓉啤梨、火龍果、布冧/西梅、奇異果、熟香蕉。', tl: 'Hinog na papaya, peras, dragon fruit, plum/prune, kiwi.' })}
-              </div>
-              <div class="p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] space-y-1">
-                <div class="font-semibold">🌾 ${tShort({ en: 'High-Fiber Grains', zh: '高纖穀物', tl: 'High-Fiber Butil' })}</div>
-                ${t({ en: 'Oatmeal porridge (5 tbsp dry oats = ½ bowl rice!), sweet potato, pumpkin.', zh: '燕麥糊（纖維比白粥高！）、番薯、南瓜、馬鈴薯。', tl: 'Oatmeal, kamote, kalabasa (mas mataas sa fiber kaysa puting lugaw!).' })}
-              </div>
-              <div class="p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] space-y-1">
-                <div class="font-semibold">🥬 ${tShort({ en: 'Leafy Greens & Peas', zh: '綠葉菜及豆蓉', tl: 'Gulay at Gisantes' })}</div>
-                ${t({ en: 'Spinach, choy sum, broccoli, hairy melon, green pea puree (strained).', zh: '菠菜、菜心、西蘭花、節瓜、過篩青豆蓉。', tl: 'Spinach, choy sum, broccoli, hairy melon, gisantes.' })}
-              </div>
-              <div class="p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] space-y-1">
-                <div class="font-semibold">💧 ${tShort({ en: 'Oil + Cup Water', zh: '植物油 ＋ 白開水', tl: 'Mantika + Tubig' })}</div>
-                ${t({ en: '½–1 tsp plant oil per meal lubricates stools + 1–2 sips boiled water after meals.', zh: '每餐必加½–1茶匙植物油潤腸 ＋ 餐後飲1–2口白開水。', tl: '½–1 tsp mantika bawat kain + 1–2 lagok tubig sa baso.' })}
-              </div>
-            </div>
-          </section>
-
-          <!-- Visual Ingredient Gallery Strip -->
           <section class="space-y-4">
-            <div class="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Visual Ingredient Guide', zh: '圖解關鍵食材', tl: 'Gabay sa Sangkap' })}</div>
-                <h3 class="font-serif-display text-xl sm:text-2xl font-semibold mt-0.5">${tShort({ en: 'This Month’s Building Blocks', zh: '本月重點食材一覽', tl: 'Mga Pangunahing Sangkap' })}</h3>
-              </div>
-              <button data-goto="portions" class="goto-btn no-print text-xs font-medium text-[var(--primary)] hover:underline">${tShort({ en: 'Full portions & texture →', zh: '查看分量及質感 →', tl: 'Lahat ng sukat →' })}</button>
+            <div>
+              <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Visual Ingredient Guide', zh: '食材實物圖鑑', tl: 'Larawan ng mga Sangkap' })}</div>
+              <h3 class="font-serif-display text-xl sm:text-2xl font-semibold mt-0.5">${tShort({ en: 'Organic Veg & 9m Protein Photo Atlas', zh: '有機蔬菜及9個月肉魚圖鑑', tl: 'Mga Sangkap para kay Baby' })}</h3>
             </div>
-            <div class="flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2 -mx-4 px-4 sm:mx-0 sm:px-0">
-              ${GALLERY_ITEMS.slice(0, 7).map(g => `
-                <button data-goto="${g.targetTab}" class="goto-btn photo-card snap-start text-left shrink-0 w-40 sm:w-44 group space-y-2">
-                  <div class="aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)]">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              ${GALLERY_ITEMS.map(g => `
+                <article class="photo-card bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden flex flex-col">
+                  <div class="aspect-[4/3] w-full overflow-hidden bg-[var(--content)]">
                     <img src="${PHOTOS[g.photo]}" alt="${esc(g.name.en)}" class="w-full h-full object-cover" loading="lazy" />
                   </div>
-                  <div class="px-0.5">
-                    <div class="text-xs font-semibold truncate">${tShort(g.name)}</div>
-                    <div class="text-xs text-[var(--muted-foreground)] truncate">${tShort(g.sub)}</div>
+                  <div class="p-3 space-y-1 flex-1">
+                    <h4 class="text-xs font-semibold leading-snug">${t(g.name)}</h4>
+                    <p class="text-xs text-[var(--muted-foreground)]">${tShort(g.sub)}</p>
                   </div>
-                </button>
+                </article>
               `).join('')}
             </div>
           </section>
+        </div>
+      `;
+    }
 
-          <!-- 3-Phase Editorial Roadmap -->
+    // =========================================================
+    // TAB 3: SUMMARY (WEEKLY & MONTHLY BAR CHARTS)
+    // =========================================================
+    function renderSummary() {
+      const range = state.summaryRange === 'monthly' ? 'monthly' : 'weekly';
+      const daysCount = range === 'monthly' ? 30 : 7;
+      const anchorDate = state.selectedDate || TODAY;
+      const anchorMs = new Date(anchorDate + 'T00:00:00').getTime();
+
+      const rows = [];
+      for (let i = daysCount - 1; i >= 0; i--) {
+        const dt = new Date(anchorMs - i * 86400000);
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        const iso = `${y}-${m}-${d}`;
+        const saved = state.dailyLogs && state.dailyLogs[iso];
+        if (saved) {
+          const meals = saved.meals || [];
+          const milk = meals.reduce((s, x) => s + (Number(x.milkMl) || 0), 0);
+          const wee = meals.filter(x => x.weewee).length;
+          const poo = meals.filter(x => x.poopoo).length;
+          const nap = [0, 1, 2, 3].reduce((s, k) => s + (Number(saved.naps && saved.naps[k]) || 0), 0);
+          rows.push({ date: iso, short: `${m}/${d}`, logged: true, milk, wee, poo, nap });
+        } else {
+          rows.push({ date: iso, short: `${m}/${d}`, logged: false, milk: 0, wee: 0, poo: 0, nap: 0 });
+        }
+      }
+
+      const loggedRows = rows.filter(r => r.logged);
+      const divisor = Math.max(1, loggedRows.length);
+      const sumMilk = loggedRows.reduce((s, r) => s + r.milk, 0);
+      const sumWee = loggedRows.reduce((s, r) => s + r.wee, 0);
+      const sumPoo = loggedRows.reduce((s, r) => s + r.poo, 0);
+      const sumNap = loggedRows.reduce((s, r) => s + r.nap, 0);
+      const avgMilk = loggedRows.length ? Math.round(sumMilk / divisor) : 0;
+      const avgWee = loggedRows.length ? (sumWee / divisor).toFixed(1) : '0.0';
+      const avgPoo = loggedRows.length ? (sumPoo / divisor).toFixed(1) : '0.0';
+      const avgNap = loggedRows.length ? Math.round(sumNap / divisor) : 0;
+
+      const renderBarChart = (title, unit, dataKey, maxFloor, barColor, targetVal) => {
+        const maxVal = Math.max(maxFloor, ...rows.map(r => r[dataKey]));
+        const labelStep = range === 'monthly' ? 5 : 1;
+        return `
+          <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 class="font-serif-display text-lg sm:text-xl font-semibold">${title}</h3>
+              <span class="text-xs text-[var(--muted-foreground)]">${range === 'weekly' ? '7 Days' : '30 Days'} · Max: ${Math.max(...rows.map(r=>r[dataKey]))} ${unit}</span>
+            </div>
+            <div class="relative pt-4">
+              ${targetVal ? `<div class="absolute inset-x-0 border-t border-dashed border-[var(--primary)]/50 pointer-events-none flex justify-end" style="bottom: calc(1.5rem + ${(targetVal / maxVal) * 140}px)"><span class="text-[10px] px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] -mt-3">Goal ${targetVal} ${unit}</span></div>` : ''}
+              <div class="flex items-end gap-1 sm:gap-1.5 h-40 border-b border-[var(--border)] pb-1">
+                ${rows.map((r, idx) => {
+                  const val = r[dataKey];
+                  const hPx = val > 0 ? Math.max(6, Math.round((val / maxVal) * 136)) : 2;
+                  return `
+                    <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0 group" title="${r.date}: ${val} ${unit}">
+                      ${val > 0 && (range === 'weekly' || val === Math.max(...rows.map(x=>x[dataKey]))) ? `<span class="text-[10px] font-mono text-[var(--muted-foreground)] mb-0.5 truncate">${val}</span>` : ''}
+                      <div class="w-full rounded-t-md transition-all duration-300 ${r.logged ? '' : 'opacity-25'}" style="height:${hPx}px; background:${val > 0 ? barColor : 'var(--border)'};"></div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+              <div class="flex gap-1 sm:gap-1.5 pt-1.5">
+                ${rows.map((r, idx) => `
+                  <div class="flex-1 text-center text-[10px] font-mono text-[var(--muted-foreground)] truncate">
+                    ${idx % labelStep === 0 || idx === rows.length - 1 ? r.short : ''}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </section>
+        `;
+      };
+
+      return `
+        <div class="space-y-6 fade-in">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <div class="kicker text-[var(--primary)] font-semibold">📊 ${tShort({ en: 'Daily Log Analytics', zh: '每日紀錄圖表統計', tl: 'Buod ng Araw-araw na Log' })}</div>
+              <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: 'Milk, Wee Wee & Poo Poo Summary', zh: '奶量、尿尿及便便統計圖表', tl: 'Buod ng Gatas, Wee Wee at Poo Poo' })}</h2>
+            </div>
+            <div class="no-print flex gap-1 p-1 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs">
+              <button data-srange="weekly" class="srange-btn px-3.5 py-1.5 rounded-full font-medium transition-all ${range==='weekly'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">${tShort({ en: 'Weekly (7d)', zh: '每週 (7日)', tl: 'Lingguhan (7d)' })}</button>
+              <button data-srange="monthly" class="srange-btn px-3.5 py-1.5 rounded-full font-medium transition-all ${range==='monthly'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">${tShort({ en: 'Monthly (30d)', zh: '每月 (30日)', tl: 'Buwanan (30d)' })}</button>
+            </div>
+          </div>
+
+          <!-- KPI Strip -->
+          <section class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-1">
+              <div class="kicker text-[var(--muted-foreground)]">🍼 ${tShort({ en: 'Avg Milk / Day', zh: '平均每日奶量', tl: 'Avg Gatas/Araw' })}</div>
+              <div class="font-serif-display text-2xl font-semibold tabular-nums">${avgMilk} ml</div>
+              <div class="text-xs text-[var(--muted-foreground)]">${loggedRows.length} ${tShort({ en: 'days logged', zh: '日已紀錄', tl: 'araw naitala' })}</div>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-1">
+              <div class="kicker text-[var(--muted-foreground)]">💧 ${tShort({ en: 'Wee Wee Total', zh: '尿尿總次數', tl: 'Kabuuang Wee Wee' })}</div>
+              <div class="font-serif-display text-2xl font-semibold tabular-nums">${sumWee}</div>
+              <div class="text-xs text-[var(--muted-foreground)]">Avg ${avgWee} / day</div>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-1">
+              <div class="kicker text-[var(--muted-foreground)]">💩 ${tShort({ en: 'Poo Poo Total', zh: '便便總次數', tl: 'Kabuuang Poo Poo' })}</div>
+              <div class="font-serif-display text-2xl font-semibold tabular-nums">${sumPoo}</div>
+              <div class="text-xs text-[var(--muted-foreground)]">Avg ${avgPoo} / day</div>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-1">
+              <div class="kicker text-[var(--muted-foreground)]">💤 ${tShort({ en: 'Avg Nap / Day', zh: '平均每日小睡', tl: 'Avg Nap/Araw' })}</div>
+              <div class="font-serif-display text-2xl font-semibold tabular-nums">${avgNap >= 60 ? `${(avgNap/60).toFixed(1).replace('.0','')}h` : `${avgNap}m`}</div>
+              <div class="text-xs text-[var(--muted-foreground)]">${sumNap} mins total</div>
+            </div>
+          </section>
+
+          <!-- 3 Bar Charts -->
+          ${renderBarChart(tShort({ en: '🍼 Milk Content (ml / day)', zh: '🍼 每日總奶量 (ml)', tl: '🍼 Gatas bawat Araw (ml)' }), 'ml', 'milk', 720, 'var(--primary)', 600)}
+          <div class="grid md:grid-cols-2 gap-5">
+            ${renderBarChart(tShort({ en: '💧 Wee Wee (diapers / day)', zh: '💧 每日尿尿次數', tl: '💧 Wee Wee bawat Araw' }), '×', 'wee', 6, '#5B9BD5', null)}
+            ${renderBarChart(tShort({ en: '💩 Poo Poo (diapers / day)', zh: '💩 每日便便次數', tl: '💩 Poo Poo bawat Araw' }), '×', 'poo', 4, '#C87D55', null)}
+          </div>
+
+          <!-- Logged Days Table -->
+          <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 space-y-3">
+            <h3 class="font-serif-display text-lg font-semibold">${tShort({ en: 'Logged Days Breakdown', zh: '已紀錄日期明細', tl: 'Listahan ng mga Araw' })}</h3>
+            ${loggedRows.length === 0 ? `<p class="text-xs text-[var(--muted-foreground)]">${tShort({ en: 'No days logged yet. Go to TODAY to log meals, milk, naps & diapers!', zh: '暫未有紀錄，請到「今日」分頁填寫飲食、奶量、小睡及換片紀錄！', tl: 'Wala pang naitala. Pumunta sa TODAY para mag-log.' })}</p>` : `
+              <div class="divide-y divide-[var(--border)] text-xs">
+                ${loggedRows.slice().reverse().map(r => `
+                  <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <button data-editlog="${r.date}" class="editlog-btn font-mono font-semibold text-[var(--primary)] hover:underline">${esc(r.date)} →</button>
+                    <div class="flex flex-wrap items-center gap-3">
+                      <span>🍼 <strong>${r.milk} ml</strong></span>
+                      <span>💧 <strong>${r.wee}</strong></span>
+                      <span>💩 <strong>${r.poo}</strong></span>
+                      <span>💤 <strong>${r.nap >= 60 ? `${(r.nap/60).toFixed(1).replace('.0','')}h` : `${r.nap}m`}</strong></span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </section>
+        </div>
+      `;
+    }
+
+    // =========================================================
+    // TAB 4: PROGRESS (9M PROTEIN ORDER, ROADMAP & PORTIONS)
+    // =========================================================
+    function renderProgress() {
+      const counts = { passed: 0, trying: 0, watch: 0 };
+      INTRO_FOODS.forEach(f => { const s = (state.introTracker[f.id]||{}).status; if (s && counts[s]!==undefined) counts[s]++; });
+      const replaceChecked = REPLACE_CRITERIA.filter(c => state.replaceChecks[c.id]).length;
+      const stage = state.builderStage;
+      const protein = state.builderProtein;
+      const pMap = {
+        chicken: { photo: 'chicken_top', en: 'Minced Chicken', zh: '去皮雞肉碎', tl: 'Manok', amt85: '½–1 heaped tbsp (~10–20 g)', amt911: '1 heaped tbsp (~20 g)' },
+        fish:    { photo: 'flaked_fish', en: 'Deboned Fish', zh: '魚肉 (去骨)', tl: 'Isda', amt85: '½–1 heaped tbsp (~10–20 g)', amt911: '1 heaped tbsp (~20 g)' },
+        egg:     { photo: 'whole_egg',   en: 'Hard-Boiled Egg', zh: '烚熟雞蛋', tl: 'Itlog', amt85: '½ yolk → ¼–½ egg', amt911: '½ whole egg' },
+        pork:    { photo: 'pork',        en: 'Minced Pork', zh: '瘦豬肉碎', tl: 'Baboy', amt85: '½–1 heaped tbsp (~10–20 g)', amt911: '1 heaped tbsp (~20 g)' },
+        beef:    { photo: 'beef',        en: 'Minced Beef', zh: '瘦牛肉碎', tl: 'Baka', amt85: '½–1 heaped tbsp (~10–20 g)', amt911: '1 heaped tbsp (~20 g)' },
+        tofu:    { photo: 'tofu',        en: 'Soft / Board Tofu', zh: '豆腐', tl: 'Tokwa', amt85: '1½–3 tbsp', amt911: '3 tbsp' }
+      };
+      const selP = pMap[protein];
+
+      return `
+        <div class="space-y-10 fade-in">
+          <!-- 1. 9m Protein Introduction Tracker -->
+          <section class="space-y-4">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <div class="kicker text-[var(--primary)] font-semibold">🎂 DOB: 10 Apr 2026 · ${tShort({ en: 'Turns 9m on 10 Jan 2027', zh: '1月10日滿9個月試肉順序', tl: '9m sa Jan 10, 2027' })}</div>
+                <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: 'Food Introduction & Progress 📈', zh: '試新食物及奶轉固體進度 📈', tl: 'Progreso ng Pagkain 📈' })}</h2>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="px-3 py-1 rounded-full bg-[var(--success)]/15 font-medium">✓ ${counts.passed}/${INTRO_FOODS.length} Passed</span>
+                <span class="px-3 py-1 rounded-full bg-[var(--primary)]/15 font-medium">◐ ${counts.trying} Trying</span>
+              </div>
+            </div>
+            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 py-4 border-y border-[var(--border)] text-xs">
+              <div><div class="font-semibold mb-1">01 · ${tShort({ en: 'Morning / Noon', zh: '早上／中午', tl: 'Umaga/Tanghali' })}</div><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Watch reactions easily in daytime.', zh: '方便日間觀察反應。', tl: 'Madaling bantayan.' })}</span></div>
+              <div><div class="font-semibold mb-1">02 · ${tShort({ en: '1 Food · 2–4 Days', zh: '1種試2–4天', tl: '1 Bago · 2–4 Araw' })}</div><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Start 1–2 tsp in familiar congee.', zh: '1–2茶匙起撈入熟悉粥。', tl: '1–2 tsp sa lugaw.' })}</span></div>
+              <div><div class="font-semibold mb-1">03 · ${tShort({ en: 'Skip All Nuts', zh: '暫停所有果仁', tl: 'Walang Nuts Muna' })}</div><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Chicken → Pork → Salmon → Fish → Beef → Egg.', zh: '雞 → 豬 → 三文魚 → 魚 → 牛 → 蛋。', tl: 'Manok → Baboy → Salmon → Isda → Baka → Itlog.' })}</span></div>
+              <div><div class="font-semibold mb-1">04 · ${tShort({ en: '8–15 Tries OK!', zh: '需試8–15次！', tl: '8–15 Beses!' })}</div><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Never force; retry in 1–2 weeks.', zh: '勿強迫，1–2週再試。', tl: 'Huwag pilitin.' })}</span></div>
+            </div>
+
+            <div class="space-y-4">
+              ${INTRO_FOODS.map(f => {
+                const rec = state.introTracker[f.id] || { status: 'none', days: {}, date: '', note: '' };
+                const borderCls = rec.status==='passed'?'border-[var(--success)]/60':rec.status==='trying'?'border-[var(--primary)]/60':rec.status==='watch'?'border-[var(--warning)]/70':'border-[var(--border)]';
+                return `
+                  <article class="photo-card bg-[var(--card)] border ${borderCls} rounded-3xl overflow-hidden grid sm:grid-cols-12 transition-colors">
+                    <div class="sm:col-span-4">${ingredientVisual(f.photo, f.name.en, 'aspect-[4/3] sm:aspect-auto sm:h-full')}</div>
+                    <div class="sm:col-span-8 p-4 sm:p-5 flex flex-col justify-between gap-3">
+                      <div class="space-y-2">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                          <div class="space-y-1 min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              <span class="font-serif-display text-sm font-semibold text-[var(--primary)]">0${f.order}</span>
+                              <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--content)] text-[var(--muted-foreground)]">${tShort(f.tag)}</span>
+                              ${f.isAllergen?'<span class="text-xs px-2 py-0.5 rounded-full bg-[var(--warning)]/15">Allergen</span>':''}
+                            </div>
+                            <h3 class="font-serif-display text-lg sm:text-xl font-semibold">${t(f.name)}</h3>
+                          </div>
+                          <select data-food="${f.id}" class="intro-status px-2.5 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-medium shrink-0">
+                            <option value="none" ${rec.status==='none'?'selected':''}>Not Tried · 未試</option>
+                            <option value="trying" ${rec.status==='trying'?'selected':''}>◐ Trying · 試緊</option>
+                            <option value="passed" ${rec.status==='passed'?'selected':''}>✓ Passed · 通過</option>
+                            <option value="watch" ${rec.status==='watch'?'selected':''}>! Watch · 觀察</option>
+                          </select>
+                        </div>
+                        ${f.freqLimit?`<div class="text-xs p-2 rounded-xl bg-[var(--error)]/10 border border-[var(--error)]/30 font-medium">${t(f.freqLimit)}</div>`:''}
+                        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${t(f.prep)}</p>
+                      </div>
+                      <div class="space-y-2 pt-2 border-t border-[var(--border)]">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            ${[1,2,3,4].map(d => `<button data-food="${f.id}" data-day="${d}" class="intro-day px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${rec.days&&rec.days[d]?'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]':'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)]'}">D${d}</button>`).join('')}
+                            <input type="date" data-food="${f.id}" value="${esc(rec.date||'')}" class="intro-date px-2 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs" />
+                          </div>
+                          <span class="text-xs font-medium">${tShort(f.goal)}</span>
+                        </div>
+                        <input type="text" data-food="${f.id}" value="${esc(rec.note||'')}" placeholder="Reaction / note (e.g. mixed w/ pumpkin, loved it)..." class="intro-note w-full px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs placeholder:text-[var(--placeholder)]" />
+                      </div>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          </section>
+
+          <!-- 2. 3-Phase Transition Roadmap -->
           <section class="space-y-4">
             <div>
-              <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Transition Plan', zh: '過渡路線圖', tl: 'Plano sa Paglipat' })}</div>
+              <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Transition Plan · Target 3 Milks', zh: '過渡路線圖 · 目標減至3餐奶', tl: 'Plano sa Paglipat · 3 Gatas' })}</div>
               <h3 class="font-serif-display text-xl sm:text-2xl font-semibold mt-0.5">${tShort({ en: 'From 8.5 Months to 11 Months', zh: '8.5個月 → 11個月奶轉固體進度', tl: '8.5 Buwan hanggang 11 Buwan' })}</h3>
             </div>
             <div class="grid md:grid-cols-3 gap-6 pt-1">
@@ -1235,54 +1627,16 @@
                     <span>Solids ${p.pctSolid}%</span><span>Milk ${100-p.pctSolid}%</span>
                   </div>
                   <div class="text-xs space-y-2 leading-relaxed">
-                    <div><span class="font-semibold text-[var(--foreground)]">${tShort({ en: 'Milk:', zh: '奶：', tl: 'Gatas:' })}</span> ${t(p.milk)}</div>
-                    <div><span class="font-semibold text-[var(--foreground)]">${tShort({ en: 'Solids:', zh: '固體：', tl: 'Solid:' })}</span> ${t(p.solids)}</div>
-                    <div><span class="font-semibold text-[var(--foreground)]">${tShort({ en: 'Texture:', zh: '質感：', tl: 'Tekstura:' })}</span> ${t(p.texture)}</div>
+                    <div><span class="font-semibold">${tShort({ en: 'Milk:', zh: '奶：', tl: 'Gatas:' })}</span> ${t(p.milk)}</div>
+                    <div><span class="font-semibold">${tShort({ en: 'Solids:', zh: '固體：', tl: 'Solid:' })}</span> ${t(p.solids)}</div>
+                    <div><span class="font-semibold">${tShort({ en: 'Texture:', zh: '質感：', tl: 'Tekstura:' })}</span> ${t(p.texture)}</div>
                   </div>
                 </div>
               `).join('')}
             </div>
           </section>
 
-          <!-- Daily Schedule -->
-          <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-7 space-y-5">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Daily Rhythm · Every 3–4 Hours', zh: '一日規律 · 約每3–4小時', tl: 'Araw-araw na Oras' })}</div>
-                <h3 class="font-serif-display text-xl sm:text-2xl font-semibold mt-0.5">${tShort({ en: 'Sample Feeding Schedule', zh: '一日飲食時間表', tl: 'Halimbawang Iskedyul' })}</h3>
-              </div>
-              <div class="no-print flex gap-1 p-1 rounded-full bg-[var(--content)] border border-[var(--border)]">
-                <button data-sched="transition" class="sched-btn px-3 py-1 text-xs font-medium rounded-full transition-all ${state.scheduleMode==='transition'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">${tShort({ en: 'Now · 8.5m', zh: '現階段', tl: 'Ngayon' })}</button>
-                <button data-sched="target" class="sched-btn px-3 py-1 text-xs font-medium rounded-full transition-all ${state.scheduleMode==='target'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">${tShort({ en: '9–11m Goal', zh: '目標', tl: 'Target' })}</button>
-              </div>
-            </div>
-            <p class="text-xs text-[var(--muted-foreground)] pb-3 border-b border-[var(--border)]">${t(sched.note)}</p>
-            <div class="divide-y divide-[var(--border)]">
-              ${sched.rows.map(r => {
-                const checked = !!(log.scheduleChecks && log.scheduleChecks[r.id]);
-                const pillCls = r.badge === 'solid'
-                  ? 'bg-[var(--primary)]/12 text-[var(--foreground)]'
-                  : r.badge === 'snack'
-                    ? 'bg-[var(--accent)]/15 text-[var(--foreground)]'
-                    : 'bg-[var(--content)] text-[var(--muted-foreground)]';
-                return `
-                  <label class="flex items-start gap-3.5 py-3.5 cursor-pointer group">
-                    <input type="checkbox" class="big-check mt-1 sched-check" data-id="${r.id}" ${checked ? 'checked' : ''} />
-                    <span class="w-14 shrink-0 font-mono text-xs font-semibold pt-0.5 tabular-nums">${esc(r.time)}</span>
-                    <div class="flex-1 min-w-0 space-y-0.5 ${checked ? 'opacity-50 line-through' : ''}">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <span class="text-sm font-semibold">${t(r.title)}</span>
-                        <span class="text-xs px-2 py-0.5 rounded-full ${pillCls}">${r.badge==='solid'?'Solid':r.badge==='snack'?'Fruit / Snack':'Milk'}</span>
-                      </div>
-                      <div class="text-xs text-[var(--muted-foreground)]">${t(r.detail)}</div>
-                    </div>
-                  </label>
-                `;
-              }).join('')}
-            </div>
-          </section>
-
-          <!-- Replace 1 Milk Feed Checklist -->
+          <!-- 3. Replace 1 Milk Feed Checklist -->
           <section class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="font-serif-display text-xl font-semibold">${tShort({ en: 'Ready to Replace 1 Milk Feed?', zh: '幾時可以取代一餐奶？', tl: 'Kailan Puwede Palitan ang 1 Gatas?' })}</h3>
@@ -1297,54 +1651,12 @@
               `).join('')}
             </div>
           </section>
-        </div>
-      `;
-    }
 
-    // =========================================================
-    // TAB 2: INGREDIENTS, PORTIONS & TEXTURE PHOTO GUIDE
-    // =========================================================
-    function renderPortions() {
-      const stage = state.builderStage;
-      const protein = state.builderProtein;
-      const pMap = {
-        chicken: { photo: 'chicken_top', en: 'Minced Chicken', zh: '去皮雞肉碎', tl: 'Manok', amt85: '½–1 heaped tbsp (~10–20 g)', amt911: '1 heaped tbsp (~20 g)' },
-        fish:    { photo: 'flaked_fish', en: 'Deboned Fish', zh: '魚肉 (去骨)', tl: 'Isda', amt85: '½–1 heaped tbsp (~10–20 g)', amt911: '1 heaped tbsp (~20 g)' },
-        egg:     { photo: 'whole_egg',   en: 'Hard-Boiled Egg', zh: '烚熟雞蛋', tl: 'Itlog', amt85: '½ yolk → ¼–½ egg', amt911: '½ whole egg' },
-        pork:    { photo: 'pork',        en: 'Minced Pork', zh: '瘦豬肉碎', tl: 'Baboy', amt85: '½–1 heaped tbsp (~10–20 g)', amt911: '1 heaped tbsp (~20 g)' },
-        beef:    { photo: 'beef',        en: 'Minced Beef', zh: '瘦牛肉碎', tl: 'Baka', amt85: '½–1 heaped tbsp (~10–20 g)', amt911: '1 heaped tbsp (~20 g)' },
-        tofu:    { photo: 'tofu',        en: 'Soft / Board Tofu', zh: '豆腐', tl: 'Tokwa', amt85: '1½–3 tbsp', amt911: '3 tbsp' }
-      };
-      const selP = pMap[protein];
-
-      return `
-        <div class="space-y-10 fade-in">
-          <!-- Visual Ingredient Photo Library -->
-          <section class="space-y-4">
-            <div>
-              <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Ingredient Photo Atlas', zh: '食材實物圖鑑', tl: 'Larawan ng mga Sangkap' })}</div>
-              <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: 'Baby-Ready Ingredients & Portions', zh: '香港常見寶寶食材與標準分量', tl: 'Mga Sangkap at Sukat para kay Baby' })}</h2>
-            </div>
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-              ${GALLERY_ITEMS.map(g => `
-                <article class="photo-card bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden flex flex-col">
-                  <div class="aspect-[4/3] w-full overflow-hidden bg-[var(--content)]">
-                    <img src="${PHOTOS[g.photo]}" alt="${esc(g.name.en)}" class="w-full h-full object-cover" loading="lazy" />
-                  </div>
-                  <div class="p-3 space-y-1 flex-1">
-                    <h3 class="text-xs font-semibold leading-snug">${t(g.name)}</h3>
-                    <p class="text-xs text-[var(--muted-foreground)]">${tShort(g.sub)}</p>
-                  </div>
-                </article>
-              `).join('')}
-            </div>
-          </section>
-
-          <!-- Interactive Meal Portion Builder with Photo + SVG Bowl Chart -->
+          <!-- 4. Interactive Meal Portion Builder -->
           <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-7 space-y-5">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Interactive Portion Builder', zh: '一餐配搭計算器', tl: 'Sukat ng Isang Pagkain' })}</div>
+                <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Portion Guide', zh: '標準分量計算器', tl: 'Sukat ng Isang Pagkain' })}</div>
                 <h3 class="font-serif-display text-xl sm:text-2xl font-semibold mt-0.5">${tShort({ en: 'Build One Balanced Bowl', zh: '配搭一碗均衡正餐', tl: 'Bumuo ng Isang Balanseng Mangkok' })}</h3>
               </div>
               <div class="flex gap-1 p-1 rounded-full bg-[var(--content)] border border-[var(--border)]">
@@ -1352,176 +1664,26 @@
                 <button data-bstage="9_11m" class="bstage-btn px-3 py-1 text-xs font-medium rounded-full ${stage==='9_11m'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">9–11m</button>
               </div>
             </div>
-
             <div class="flex flex-wrap gap-1.5">
               ${Object.keys(pMap).map(k => `
                 <button data-bprot="${k}" class="bprot-btn px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all ${protein===k?'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)]':'bg-[var(--background)] border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--content)]'}">${tShort(pMap[k])}</button>
               `).join('')}
             </div>
-
             <div class="grid md:grid-cols-12 gap-6 items-center pt-2">
-              <!-- Live Photo Preview -->
               <div class="md:col-span-5 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--content)] aspect-[4/3]">
                 <img src="${PHOTOS[selP.photo]}" alt="${esc(selP.en)}" class="w-full h-full object-cover" />
               </div>
-              <!-- Exact Breakdown -->
               <div class="md:col-span-7 divide-y divide-[var(--border)] text-sm">
-                <div class="py-2.5 flex items-center justify-between gap-3">
-                  <span class="text-[var(--muted-foreground)]">${tShort({ en: 'Grains (Congee)', zh: '穀物 (稠粥)', tl: 'Butil (Lugaw)' })}</span>
-                  <span class="font-semibold text-right">${stage==='8.5m'?'½ bowl · 半碗':'½–1 bowl · 半至1碗'}</span>
-                </div>
-                <div class="py-2.5 flex items-center justify-between gap-3">
-                  <span class="font-semibold text-[var(--primary)]">${tShort(selP)}</span>
-                  <span class="font-semibold text-right">${stage==='8.5m'?selP.amt85:selP.amt911}</span>
-                </div>
-                <div class="py-2.5 flex items-center justify-between gap-3">
-                  <span class="text-[var(--muted-foreground)]">${tShort({ en: 'Vegetables', zh: '蔬菜', tl: 'Gulay' })}</span>
-                  <span class="font-semibold text-right">${stage==='8.5m'?'1–2 tbsp · 湯匙':'2 tbsp · 湯匙'}</span>
-                </div>
-                <div class="py-2.5 flex items-center justify-between gap-3">
-                  <span class="text-[var(--muted-foreground)]">${tShort({ en: 'Fruit (Vit C)', zh: '水果 (維他命C)', tl: 'Prutas (Vit C)' })}</span>
-                  <span class="font-semibold text-right">${stage==='8.5m'?'1 tbsp mash':'2 tbsp mash/slices'}</span>
-                </div>
-                <div class="py-2.5 flex items-center justify-between gap-3">
-                  <span class="text-[var(--muted-foreground)]">${tShort({ en: 'Plant Oil', zh: '植物油', tl: 'Mantika' })}</span>
-                  <span class="font-semibold text-right">½–1 tsp · 茶匙</span>
-                </div>
+                <div class="py-2.5 flex items-center justify-between gap-3"><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Grains (Congee)', zh: '穀物 (稠粥)', tl: 'Butil (Lugaw)' })}</span><span class="font-semibold text-right">${stage==='8.5m'?'½ bowl · 半碗':'½–1 bowl · 半至1碗'}</span></div>
+                <div class="py-2.5 flex items-center justify-between gap-3"><span class="font-semibold text-[var(--primary)]">${tShort(selP)}</span><span class="font-semibold text-right">${stage==='8.5m'?selP.amt85:selP.amt911}</span></div>
+                <div class="py-2.5 flex items-center justify-between gap-3"><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Organic Vegetables', zh: '有機蔬菜', tl: 'Organic Gulay' })}</span><span class="font-semibold text-right">${stage==='8.5m'?'1–2 tbsp · 湯匙':'2 tbsp · 湯匙'}</span></div>
+                <div class="py-2.5 flex items-center justify-between gap-3"><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Fruit (After Milk)', zh: '水果 (奶後)', tl: 'Prutas' })}</span><span class="font-semibold text-right">${stage==='8.5m'?'1 tbsp mash':'2 tbsp mash/slices'}</span></div>
+                <div class="py-2.5 flex items-center justify-between gap-3"><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Plant Oil', zh: '植物油', tl: 'Mantika' })}</span><span class="font-semibold text-right">½–1 tsp · 茶匙</span></div>
               </div>
-            </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)]">
-              <div><strong class="text-[var(--foreground)]">1 Bowl</strong> = 250–300 ml</div>
-              <div><strong class="text-[var(--foreground)]">1 Chinese Tbsp</strong> ≈ 20 g</div>
-              <div><strong class="text-[var(--foreground)]">1 Measuring Cup</strong> = 240 ml</div>
-              <div><strong class="text-[var(--foreground)]">1 Tsp Oil</strong> = 5 ml</div>
             </div>
           </section>
 
-          <!-- Visual Texture Close-up Ladder -->
-          <section class="space-y-4">
-            <div>
-              <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Visual Texture Progression', zh: '食物質感圖解', tl: 'Tekstura ng Pagkain' })}</div>
-              <h3 class="font-serif-display text-xl sm:text-2xl font-semibold mt-0.5">${tShort({ en: 'Moving Beyond Pure Blended Congee', zh: '為何現在要逐步減少全攪拌？', tl: 'Mula Blended → Maliliit na Buo' })}</h3>
-            </div>
-            <div class="grid md:grid-cols-3 gap-5">
-              ${TEXTURE_STAGES.map(s => `
-                <div class="bg-[var(--card)] border ${s.status==='now'||s.status==='next'?'border-[var(--primary)]/50':'border-[var(--border)]'} rounded-2xl overflow-hidden flex flex-col">
-                  <div class="aspect-[4/3] w-full overflow-hidden bg-[var(--content)]">
-                    <img src="${PHOTOS[s.photo]}" alt="${esc(s.label.en)}" class="w-full h-full object-cover" loading="lazy" />
-                  </div>
-                  <div class="p-4 space-y-1.5 flex-1">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="font-mono text-xs font-semibold">${esc(s.age)}</span>
-                      ${s.status==='now'?'<span class="text-xs px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)]">Now · 8.5m</span>':s.status==='next'?'<span class="text-xs px-2 py-0.5 rounded-full bg-[var(--accent)]/20">Next Step</span>':'<span class="text-xs text-[var(--muted-foreground)]">Earlier</span>'}
-                    </div>
-                    <h4 class="font-serif-display text-lg font-semibold">${tShort(s.label)}</h4>
-                    <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${t(s.ex)}</p>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-            <p class="text-xs text-[var(--muted-foreground)] p-4 rounded-2xl bg-[var(--warning)]/12 border border-[var(--warning)]/30">
-              ${t({
-                en: '⚠️ HK FHS Milestone: Most 8-month babies can mash soft lumps using their gums. Consult your MCHC nurse or doctor if at 10 months baby still only accepts purees/milk or refuses an entire food group.',
-                zh: '⚠️ 衞生署里程碑：大部分8個月寶寶已可用牙齦咀嚼剁幼軟粒。若滿10個月仍只肯吃糊蓉或拒吃整類食物，應請教母嬰健康院或醫生。',
-                tl: '⚠️ HK FHS Paalala: Sa 8 buwan kaya na ng gilagid ang malambot na buo. Kumunsulta sa doktor kung 10 buwan na at ayaw pa rin ng may buo.'
-              })}
-            </p>
-          </section>
-
-          <!-- Clean Exchange Tables -->
-          <div class="grid md:grid-cols-2 gap-8 pt-2">
-            <section class="space-y-2">
-              <h3 class="font-serif-display text-xl font-semibold">${tShort({ en: 'Protein Exchange', zh: '肉魚蛋豆換算 (= 1滿湯匙肉)', tl: 'Palitan ng Protina' })}</h3>
-              <div class="divide-y divide-[var(--border)] border-t border-[var(--border)] text-xs">
-                ${EXCHANGE_PROTEIN.map(r => `<div class="py-3 flex items-center justify-between gap-3"><div>${t(r.item)}</div><div class="font-semibold text-right shrink-0">${tShort(r.amt)}</div></div>`).join('')}
-              </div>
-            </section>
-            <section class="space-y-2">
-              <h3 class="font-serif-display text-xl font-semibold">${tShort({ en: 'Grain Exchange', zh: '穀物換算 (= 半碗軟飯)', tl: 'Palitan ng Butil' })}</h3>
-              <div class="divide-y divide-[var(--border)] border-t border-[var(--border)] text-xs">
-                ${EXCHANGE_GRAINS.map(r => `<div class="py-3 flex items-center justify-between gap-3"><div>${t(r.item)}</div><div class="font-semibold text-right shrink-0">${tShort(r.amt)}</div></div>`).join('')}
-              </div>
-            </section>
-          </div>
-        </div>
-      `;
-    }
-
-    // =========================================================
-    // TAB 3: PHOTO-FIRST MEAT & EGG INTRODUCTION
-    // =========================================================
-    function renderIntro() {
-      const counts = { passed: 0, trying: 0, watch: 0 };
-      INTRO_FOODS.forEach(f => { const s = (state.introTracker[f.id]||{}).status; if (s && counts[s]!==undefined) counts[s]++; });
-
-      return `
-        <div class="space-y-8 fade-in">
-          <!-- Editorial Header + Golden Rules -->
-          <section class="space-y-4">
-            <div class="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Step-by-Step Sequence', zh: '循序漸進試新清單', tl: 'Sunod-sunod na Pagpapakilala' })}</div>
-                <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: 'Introducing Meat, Fish & Egg', zh: '試肉、試魚、試蛋進度表', tl: 'Pagpapakilala ng Karne, Isda at Itlog' })}</h2>
-              </div>
-              <div class="flex flex-wrap items-center gap-2 text-xs">
-                <span class="px-3 py-1 rounded-full bg-[var(--success)]/15 font-medium">✓ ${counts.passed}/${INTRO_FOODS.length} Passed</span>
-                <span class="px-3 py-1 rounded-full bg-[var(--primary)]/15 font-medium">◐ ${counts.trying} Trying</span>
-              </div>
-            </div>
-            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 py-4 border-y border-[var(--border)] text-xs">
-              <div><div class="font-semibold mb-1">01 · ${tShort({ en: 'Morning / Noon', zh: '早上／中午', tl: 'Umaga/Tanghali' })}</div><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Watch reactions easily in daytime.', zh: '方便日間觀察反應。', tl: 'Madaling bantayan.' })}</span></div>
-              <div><div class="font-semibold mb-1">02 · ${tShort({ en: '1 Food · 2–4 Days', zh: '1種試2–4天', tl: '1 Bago · 2–4 Araw' })}</div><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Start 1–2 tsp in familiar congee.', zh: '1–2茶匙起撈入熟悉粥。', tl: '1–2 tsp sa lugaw.' })}</span></div>
-              <div><div class="font-semibold mb-1">03 · ${tShort({ en: 'Don’t Delay Allergens', zh: '勿延遲致敏原', tl: 'Huwag Iantala' })}</div><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Ask doctor first only if severe eczema.', zh: '除非嚴重濕疹先問醫生。', tl: 'Tanong kung malala eczema.' })}</span></div>
-              <div><div class="font-semibold mb-1">04 · ${tShort({ en: '8–15 Tries OK!', zh: '需試8–15次！', tl: '8–15 Beses!' })}</div><span class="text-[var(--muted-foreground)]">${tShort({ en: 'Never force; retry in 1–2 weeks.', zh: '勿強迫，1–2週再試。', tl: 'Huwag pilitin.' })}</span></div>
-            </div>
-          </section>
-
-          <!-- Photo-first Horizontal Cards -->
-          <div class="space-y-4">
-            ${INTRO_FOODS.map(f => {
-              const rec = state.introTracker[f.id] || { status: 'none', days: {}, date: '', note: '' };
-              const borderCls = rec.status==='passed'?'border-[var(--success)]/60':rec.status==='trying'?'border-[var(--primary)]/60':rec.status==='watch'?'border-[var(--warning)]/70':'border-[var(--border)]';
-              return `
-                <article class="photo-card bg-[var(--card)] border ${borderCls} rounded-3xl overflow-hidden grid sm:grid-cols-12 transition-colors">
-                  <div class="sm:col-span-4">${ingredientVisual(f.photo, f.name.en, 'aspect-[4/3] sm:aspect-auto sm:h-full')}</div>
-                  <div class="sm:col-span-8 p-4 sm:p-5 flex flex-col justify-between gap-3">
-                    <div class="space-y-2">
-                      <div class="flex flex-wrap items-start justify-between gap-2">
-                        <div class="space-y-1 min-w-0 flex-1">
-                          <div class="flex flex-wrap items-center gap-1.5">
-                            <span class="font-serif-display text-sm font-semibold text-[var(--primary)]">0${f.order}</span>
-                            <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--content)] text-[var(--muted-foreground)]">${tShort(f.tag)}</span>
-                            ${f.isAllergen?'<span class="text-xs px-2 py-0.5 rounded-full bg-[var(--warning)]/15">Allergen</span>':''}
-                          </div>
-                          <h3 class="font-serif-display text-lg sm:text-xl font-semibold">${t(f.name)}</h3>
-                        </div>
-                        <select data-food="${f.id}" class="intro-status px-2.5 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-medium shrink-0">
-                          <option value="none" ${rec.status==='none'?'selected':''}>Not Tried · 未試</option>
-                          <option value="trying" ${rec.status==='trying'?'selected':''}>◐ Trying · 試緊</option>
-                          <option value="passed" ${rec.status==='passed'?'selected':''}>✓ Passed · 通過</option>
-                          <option value="watch" ${rec.status==='watch'?'selected':''}>! Watch · 觀察</option>
-                        </select>
-                      </div>
-                      ${f.freqLimit?`<div class="text-xs p-2 rounded-xl bg-[var(--error)]/10 border border-[var(--error)]/30 font-medium">${t(f.freqLimit)}</div>`:''}
-                      <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${t(f.prep)}</p>
-                    </div>
-                    <div class="space-y-2 pt-2 border-t border-[var(--border)]">
-                      <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                          ${[1,2,3,4].map(d => `<button data-food="${f.id}" data-day="${d}" class="intro-day px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${rec.days&&rec.days[d]?'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]':'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)]'}">D${d}</button>`).join('')}
-                          <input type="date" data-food="${f.id}" value="${esc(rec.date||'')}" class="intro-date px-2 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs" />
-                        </div>
-                        <span class="text-xs font-medium">${tShort(f.goal)}</span>
-                      </div>
-                      <input type="text" data-food="${f.id}" value="${esc(rec.note||'')}" placeholder="Reaction / note (e.g. mixed w/ pumpkin, loved it)..." class="intro-note w-full px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs placeholder:text-[var(--placeholder)]" />
-                    </div>
-                  </div>
-                </article>
-              `;
-            }).join('')}
-          </div>
-
-          <!-- Allergy Alert -->
+          <!-- 5. Allergy Alert -->
           <section class="bg-[var(--card)] border border-[var(--error)]/35 rounded-3xl p-5 sm:p-6 space-y-3">
             <h3 class="font-serif-display text-xl font-semibold">${tShort({ en: 'Allergy Signs to Watch For', zh: '食物過敏徵狀警示', tl: 'Palatandaan ng Allergy' })}</h3>
             <div class="grid md:grid-cols-3 gap-4 text-xs">
@@ -1622,247 +1784,7 @@
       `;
     }
 
-    // =========================================================
-    // TAB 5: SERENE JOURNAL CHECKLIST & LOG
-    // =========================================================
-    function renderChecklist() {
-      const date = state.selectedDate;
-      const log = getLog(date);
-      const totalMilk = log.meals.reduce((s, m) => s + (Number(m.milkMl) || 0), 0);
-      const safetyDone = SAFETY_CHECKS.filter(c => log.safetyChecks[c.id]).length;
-      const recentDates = Object.keys(state.dailyLogs).sort().reverse().slice(0, 7);
-      const slotLabel = s => ({
-        morning_milk: { en: 'Morning Milk', zh: '早上奶', tl: 'Umaga Gatas' },
-        lunch: { en: 'Lunch (Solid + Milk)', zh: '午餐', tl: 'Tanghalian' },
-        afternoon_snack: { en: 'Afternoon Milk + Fruit', zh: '下午奶＋水果', tl: 'Hapon + Prutas' },
-        dinner: { en: 'Dinner (Solid + Milk)', zh: '晚餐', tl: 'Hapunan' },
-        bedtime_milk: { en: 'Bedtime Milk', zh: '睡前奶', tl: 'Gatas Bago Matulog' }
-      }[s] || { en: s, zh: s, tl: s });
 
-      return `
-        <div class="space-y-8 fade-in">
-          <div class="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Parent ↔ Helper Journal', zh: '家長與姐姐每日交接', tl: 'Talaan ng Magulang at Helper' })}</div>
-              <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: 'Daily Checklist & Review', zh: '每日清單與進食紀錄', tl: 'Checklist at Review' })}</h2>
-            </div>
-            <div class="no-print flex flex-wrap items-center gap-2">
-              <input id="log-date" type="date" value="${esc(date)}" class="px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium" />
-              <button id="btn-copy-wa" class="px-4 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">Copy WhatsApp</button>
-              <button id="btn-print" class="px-3.5 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium hover:bg-[var(--content)]">Print</button>
-            </div>
-          </div>
-
-          <!-- Milk Total Strip -->
-          <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 space-y-2.5">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <span class="kicker text-[var(--muted-foreground)]">${tShort({ en: 'Total Milk Logged', zh: '今日總奶量', tl: 'Kabuuang Gatas' })}</span>
-              <span id="milk-total-val" class="font-serif-display text-2xl font-semibold tabular-nums">${totalMilk} ml</span>
-            </div>
-            <div class="h-2 w-full rounded-full bg-[var(--content)] overflow-hidden">
-              <div id="milk-total-bar" class="h-full transition-all duration-300" style="width:${Math.min(100,(totalMilk/960)*100)}%; background:${totalMilk<=620?'var(--success)':'var(--primary)'};"></div>
-            </div>
-            <div id="milk-total-hint" class="text-xs text-[var(--muted-foreground)]">${totalMilk<=600&&totalMilk>=450?'✓ Within 9–11m target (500–600 ml)':totalMilk>600?`Transitioning · Goal 500–600 ml (−${totalMilk-600} ml)`:'Log milk feeds below'}</div>
-          </section>
-
-          <!-- Safety Checklist -->
-          <section class="space-y-3">
-            <div class="flex items-center justify-between">
-              <h3 class="font-serif-display text-xl font-semibold">${tShort({ en: 'Prep & Mealtime Safety', zh: '備餐及安全清單', tl: 'Checklist sa Kaligtasan' })}</h3>
-              <span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-[var(--content)]">${safetyDone}/${SAFETY_CHECKS.length}</span>
-            </div>
-            <div class="grid sm:grid-cols-2 gap-2.5">
-              ${SAFETY_CHECKS.map(c => `
-                <label class="flex items-start gap-3 p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] cursor-pointer hover:border-[var(--primary)]/40 transition-colors">
-                  <input type="checkbox" class="big-check mt-0.5 safety-check" data-id="${c.id}" ${log.safetyChecks[c.id]?'checked':''} />
-                  <span class="text-xs">${t(c.label)}</span>
-                </label>
-              `).join('')}
-            </div>
-          </section>
-
-          <!-- Meals Journal (Pickbox + Milk Dropdown + Fruit Snack + Diaper Check) -->
-          <section class="space-y-3">
-            <div>
-              <h3 class="font-serif-display text-xl font-semibold">${tShort({ en: 'Meal-by-Meal Pickbox & Diaper Log', zh: '每餐進食選擇及換片紀錄', tl: 'Pickbox ng Pagkain at Diaper Log' })}</h3>
-              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">${tShort({ en: 'Pick from Today’s Menu, select milk ml, fruit snack & tick diaper Poopoo / Wee Wee before each meal.', zh: '可直接選今日餐單、下拉揀飲奶量、水果茶點，並紀錄餐前換片有冇便便/尿尿。', tl: 'Pumili mula sa menu ngayon, gatas ml, prutas, at lagyan ng tsek kung may poopoo/wee wee!' })}</p>
-            </div>
-            <div class="bg-[var(--card)] border border-[var(--border)] rounded-3xl divide-y divide-[var(--border)]">
-              ${log.meals.map((m, idx) => {
-                const tm = getMenuForDate(date);
-                const tLunch = (MENU_OPTIONS.find(o=>o.id===tm.lunch)||MENU_OPTIONS[0]).name.en;
-                const tDinner = (MENU_OPTIONS.find(o=>o.id===tm.dinner)||MENU_OPTIONS[1]).name.en;
-                const tSnack = (FRUIT_OPTIONS.find(o=>o.id===tm.snack)||FRUIT_OPTIONS[0]).name.en;
-                const milkChoices = [0, 30, 60, 90, 120, 150, 180, 200, 210, 240];
-                const curMilk = Number(m.milkMl) || 0;
-                const foodList = m.type === 'snack' ? FRUIT_OPTIONS : MENU_OPTIONS;
-                return `
-                <div class="p-4 sm:p-5 space-y-3">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5">
-                      <input type="time" data-idx="${idx}" data-field="time" value="${esc(m.time)}" class="meal-inp px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-mono" />
-                      <span class="text-sm font-semibold">${tShort(slotLabel(m.slot))}</span>
-                    </div>
-                    <!-- Scroll-down Milk Selector -->
-                    <div class="flex items-center gap-1.5 text-xs">
-                      <span class="text-[var(--muted-foreground)]">🍼 Milk:</span>
-                      <select data-idx="${idx}" data-field="milkMl" class="meal-inp px-3 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-mono font-semibold">
-                        ${milkChoices.map(v => `<option value="${v}" ${curMilk===v?'selected':''}>${v} ml</option>`).join('')}
-                        ${!milkChoices.includes(curMilk) ? `<option value="${curMilk}" selected>${curMilk} ml</option>` : ''}
-                      </select>
-                    </div>
-                  </div>
-
-                  <!-- Diaper Check Before Meal (Poopoo & Wee Wee) -->
-                  <div class="flex flex-wrap items-center gap-2 text-xs">
-                    <span class="text-[var(--muted-foreground)]">🧷 ${tShort({ en: 'Diaper before meal:', zh: '餐前換片：', tl: 'Diaper bago kumain:' })}</span>
-                    <label class="flex items-center gap-1.5 px-3 py-1 rounded-full border cursor-pointer transition-colors ${m.poopoo?'bg-[var(--warning)]/20 border-[var(--warning)]':'bg-[var(--background)] border-[var(--border)]'}">
-                      <input type="checkbox" class="big-check meal-chk" data-idx="${idx}" data-field="poopoo" ${m.poopoo?'checked':''} />
-                      <span>💩 Poopoo · 便便</span>
-                    </label>
-                    <label class="flex items-center gap-1.5 px-3 py-1 rounded-full border cursor-pointer transition-colors ${m.weewee?'bg-[var(--primary)]/15 border-[var(--primary)]':'bg-[var(--background)] border-[var(--border)]'}">
-                      <input type="checkbox" class="big-check meal-chk" data-idx="${idx}" data-field="weewee" ${m.weewee?'checked':''} />
-                      <span>💧 Wee Wee · 尿尿</span>
-                    </label>
-                  </div>
-
-                  ${m.type !== 'milk' ? `
-                    <div class="grid sm:grid-cols-3 gap-2 text-xs">
-                      <!-- Pickbox based on Today's Menu -->
-                      <select data-idx="${idx}" data-field="food" class="meal-inp sm:col-span-3 px-3.5 py-2 rounded-full bg-[var(--background)] border border-[var(--border)] font-medium">
-                        <option value="">-- ${m.type==='snack'?'Pick Fruit Snack · 揀水果茶點':'Pick from Today’s Menu · 揀今日食物'} --</option>
-                        ${m.slot==='lunch'?`<option value="${esc(tLunch)}" ${m.food===tLunch?'selected':''}>⭐ Today’s Lunch: ${esc(tLunch)}</option>`:''}
-                        ${m.slot==='dinner'?`<option value="${esc(tDinner)}" ${m.food===tDinner?'selected':''}>⭐ Today’s Dinner: ${esc(tDinner)}</option>`:''}
-                        ${m.slot==='afternoon_snack'?`<option value="${esc(tSnack)}" ${m.food===tSnack?'selected':''}>⭐ Today’s Fruit: ${esc(tSnack)}</option>`:''}
-                        ${foodList.map(o => `<option value="${esc(o.name.en)}" ${m.food===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
-                        ${m.food && ![tLunch, tDinner, tSnack, ...foodList.map(o=>o.name.en)].includes(m.food) ? `<option value="${esc(m.food)}" selected>${esc(m.food)}</option>` : ''}
-                      </select>
-
-                      ${m.type === 'solid' ? `
-                      <select data-idx="${idx}" data-field="fruit" class="meal-inp sm:col-span-3 px-3.5 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                        <option value="">🍐 Optional Fruit with Meal · 可選隨餐水果</option>
-                        ${FRUIT_OPTIONS.map(o => `<option value="${esc(o.name.en)}" ${m.fruit===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
-                      </select>` : ''}
-
-                      <select data-idx="${idx}" data-field="texture" class="meal-inp px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                        <option value="">Texture · 質感</option>
-                        <option value="smooth" ${m.texture==='smooth'?'selected':''}>Smooth · 幼滑</option>
-                        <option value="mashed" ${m.texture==='mashed'?'selected':''}>Mashed · 泥蓉</option>
-                        <option value="lumps" ${m.texture==='lumps'?'selected':''}>Soft lumps · 軟粒</option>
-                        <option value="chopped" ${m.texture==='chopped'?'selected':''}>Minced · 幼碎</option>
-                      </select>
-                      <select data-idx="${idx}" data-field="portion" class="meal-inp px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                        <option value="">Portion · 食量</option>
-                        <option value="few_tsp" ${m.portion==='few_tsp'?'selected':''}>1–2 tsp</option>
-                        <option value="quarter" ${m.portion==='quarter'?'selected':''}>¼ bowl</option>
-                        <option value="half" ${m.portion==='half'?'selected':''}>½ bowl</option>
-                        <option value="three_q" ${m.portion==='three_q'?'selected':''}>¾ bowl</option>
-                        <option value="full" ${m.portion==='full'?'selected':''}>1 bowl</option>
-                      </select>
-                      <select data-idx="${idx}" data-field="mood" class="meal-inp px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                        <option value="">Reaction · 反應</option>
-                        <option value="loved" ${m.mood==='loved'?'selected':''}>😊 Loved it</option>
-                        <option value="ok" ${m.mood==='ok'?'selected':''}>🙂 Ate OK</option>
-                        <option value="tired" ${m.mood==='tired'?'selected':''}>😐 Tired chewing</option>
-                        <option value="refused" ${m.mood==='refused'?'selected':''}>🙁 Refused</option>
-                        <option value="gagged" ${m.mood==='gagged'?'selected':''}>😮 Gagged slightly</option>
-                      </select>
-                    </div>` : ''}
-                  <input type="text" data-idx="${idx}" data-field="notes" value="${esc(m.notes)}" placeholder="Extra notes (e.g. finished well / custom food)..." class="meal-inp w-full px-3.5 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs placeholder:text-[var(--placeholder)]" />
-                </div>`;
-              }).join('')}
-            </div>
-          </section>
-
-          <!-- End-of-Day Review -->
-          <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-6 space-y-4">
-            <h3 class="font-serif-display text-xl font-semibold">${tShort({ en: 'End-of-Day Review', zh: '每日檢討與回覆', tl: 'Review ng Araw' })}</h3>
-            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-              <label class="flex items-center gap-2 p-2.5 rounded-full bg-[var(--background)] border border-[var(--border)] cursor-pointer"><input type="checkbox" class="big-check rev-check" data-field="vitD" ${log.review.vitD?'checked':''}/><span>Vit D drop · 維D</span></label>
-              <label class="flex items-center gap-2 p-2.5 rounded-full bg-[var(--background)] border border-[var(--border)] cursor-pointer"><input type="checkbox" class="big-check rev-check" data-field="waterCup" ${log.review.waterCup?'checked':''}/><span>Cup water · 杯飲水</span></label>
-              <select data-field="stool" class="rev-inp px-3 py-2 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                <option value="normal" ${log.review.stool==='normal'?'selected':''}>Poop: Normal</option>
-                <option value="soft" ${log.review.stool==='soft'?'selected':''}>Poop: Soft/bits</option>
-                <option value="hard" ${log.review.stool==='hard'?'selected':''}>Poop: Hard</option>
-                <option value="diarrhea" ${log.review.stool==='diarrhea'?'selected':''}>Poop: Diarrhea</option>
-                <option value="blood" ${log.review.stool==='blood'?'selected':''}>⚠️ Blood/mucus</option>
-              </select>
-              <select data-field="allergy" class="rev-inp px-3 py-2 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                <option value="none" ${log.review.allergy==='none'?'selected':''}>Allergy: None ✓</option>
-                <option value="rash" ${log.review.allergy==='rash'?'selected':''}>⚠️ Rash/hives</option>
-                <option value="swelling" ${log.review.allergy==='swelling'?'selected':''}>🚨 Swelling!</option>
-                <option value="vomit" ${log.review.allergy==='vomit'?'selected':''}>⚠️ Vomiting</option>
-              </select>
-            </div>
-            <div class="grid sm:grid-cols-2 gap-3 text-xs">
-              <textarea data-field="helperNote" rows="2" class="rev-inp w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] placeholder:text-[var(--placeholder)]" placeholder="Helper notes (Auntie)...">${esc(log.review.helperNote)}</textarea>
-              <textarea data-field="parentNote" rows="2" class="rev-inp w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] placeholder:text-[var(--placeholder)]" placeholder="Parent review / tomorrow’s plan...">${esc(log.review.parentNote)}</textarea>
-            </div>
-          </section>
-
-          ${recentDates.length ? `<div class="flex flex-wrap gap-2">${recentDates.map(d => {
-            const ml = (state.dailyLogs[d].meals||[]).reduce((s,m)=>s+(Number(m.milkMl)||0),0);
-            return `<button data-pickdate="${d}" class="pickdate-btn px-3 py-1 rounded-full text-xs border ${d===date?'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)]':'bg-[var(--card)] border-[var(--border)]'}">${esc(d)} · ${ml} ml</button>`;
-          }).join('')}</div>` : ''}
-        </div>
-      `;
-    }
-
-    // =========================================================
-    // TAB 6: SAFETY POSTER & NUTRIENTS
-    // =========================================================
-    function renderSafety() {
-      return `
-        <div class="space-y-10 fade-in">
-          <section class="space-y-4">
-            <div>
-              <div class="kicker text-[var(--error)] font-semibold">${tShort({ en: 'Under 1 Year · Fridge Poster', zh: '1歲以下 · 雪櫃提示海報', tl: 'Wala Pang 1 Taon' })}</div>
-              <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: 'Foods & Drinks to Avoid', zh: '應避免的食物與飲品', tl: 'Mga Dapat Iwasan' })}</h2>
-            </div>
-            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              ${AVOID_ITEMS.map(a => `
-                <div class="print-break bg-[var(--card)] border border-[var(--error)]/30 rounded-3xl p-5 space-y-2">
-                  <div class="text-2xl" aria-hidden="true">${a.icon}</div>
-                  <h3 class="font-serif-display text-lg font-semibold">${t(a.title)}</h3>
-                  <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${t(a.desc)}</p>
-                </div>
-              `).join('')}
-            </div>
-          </section>
-
-          <section class="grid sm:grid-cols-2 gap-5">
-            <div class="bg-[var(--success)]/10 border border-[var(--success)]/25 rounded-3xl p-5 sm:p-6 space-y-2">
-              <div class="kicker font-semibold">${tShort({ en: 'Hunger Cues', zh: '肚餓信號', tl: 'Gutom Na' })}</div>
-              <div class="text-xs whitespace-pre-line leading-relaxed">${t({ en: '• Looks eager toward spoon\n• Leans body toward food\n• Opens mouth when spoon nears\n• Fusses if overly hungry', zh: '• 望住匙羹表現有興趣\n• 身體俯向食物\n• 見到匙羹張開嘴\n• 太餓會吵鬧啼哭', tl: '• Interesado sa kutsara\n• Lumalapit sa pagkain\n• Binubuka ang bibig\n• Umiiyak kung sobrang gutom' })}</div>
-            </div>
-            <div class="bg-[var(--warning)]/10 border border-[var(--warning)]/30 rounded-3xl p-5 sm:p-6 space-y-2">
-              <div class="kicker font-semibold">${tShort({ en: 'Fullness Cues — Stop!', zh: '食飽信號 — 請停！', tl: 'Busog Na — Tama Na!' })}</div>
-              <div class="text-xs whitespace-pre-line leading-relaxed">${t({ en: '• Slows down, looks away\n• Turns head from spoon\n• Clamps lips / spits food\n• Pushes spoon, arches back', zh: '• 食得慢、不再專心\n• 轉頭避開匙羹\n• 緊閉嘴唇或吐出\n• 推開匙羹、拗背脊', tl: '• Bumabagal, di na nakikinig\n• Iniiwas ang ulo\n• Sinasara ang bibig\n• Tinutulak ang kutsara' })}</div>
-            </div>
-          </section>
-
-          <section class="space-y-3">
-            <h3 class="font-serif-display text-xl sm:text-2xl font-semibold">${tShort({ en: 'Key Nutrients (HK FHS 30074)', zh: '關鍵營養素一覽 (衞生署 30074)', tl: 'Mahahalagang Sustansya' })}</h3>
-            <div class="divide-y divide-[var(--border)] border-t border-[var(--border)] text-xs">
-              ${NUTRIENTS_KEY.map(n => `
-                <div class="py-3.5 grid md:grid-cols-12 gap-2">
-                  <div class="md:col-span-3 font-semibold text-sm font-serif-display">${tShort(n.name)}</div>
-                  <div class="md:col-span-4 text-[var(--muted-foreground)]">${t(n.why)}</div>
-                  <div class="md:col-span-5">${t(n.src)}</div>
-                </div>
-              `).join('')}
-            </div>
-          </section>
-
-          <section class="space-y-2 pt-4 border-t border-[var(--border)]">
-            <div class="kicker font-semibold text-[var(--muted-foreground)]">${tShort({ en: 'Official HK FHS Sources', zh: '官方參考資料', tl: 'Opisyal na Sanggunian' })}</div>
-            <ul class="space-y-1.5 text-xs">
-              ${FHS_LINKS.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener" class="text-[var(--link)] hover:underline break-all">${esc(l.title)} ↗</a></li>`).join('')}
-            </ul>
-          </section>
-        </div>
-      `;
-    }
 
     // =========================================================
     // WHATSAPP REPORT
@@ -1871,26 +1793,30 @@
       const d = state.selectedDate;
       const log = getLog(d);
       const totalMilk = log.meals.reduce((s,m) => s + (Number(m.milkMl)||0), 0);
+      const totalNap = [0,1,2,3].reduce((s,k) => s + (Number(log.naps&&log.naps[k])||0), 0);
       const safeDone = SAFETY_CHECKS.filter(c => log.safetyChecks[c.id]).length;
       const lines = [
         `Baby Feeding Daily Log (${d}) · 寶寶飲食報告`,
         `Safety checklist: ${safeDone}/${SAFETY_CHECKS.length}`,
-        `Total milk: ${totalMilk} ml (Target: 500–600 ml at 9–11m)`,
+        `Total milk: ${totalMilk} ml (Target: 500–600 ml at 9–11m) | Total nap: ${totalNap} mins`,
         `Vit D: ${log.review.vitD?'Yes':'No'} | Cup water: ${log.review.waterCup?'Yes':'No'} | Poop: ${log.review.stool} | Allergy: ${log.review.allergy}`,
         ``
       ];
-      log.meals.forEach(m => {
+      log.meals.forEach((m, idx) => {
         const parts = [`${m.time} (${m.slot.replace('_',' ')})`];
+        if (Number(m.milkMl)>0) parts.push(`${m.milkMl}ml milk`);
         if (m.food) parts.push(m.food);
         if (m.fruit) parts.push(`fruit:${m.fruit}`);
         if (m.portion) parts.push(m.portion);
         if (m.texture) parts.push(m.texture);
-        if (Number(m.milkMl)>0) parts.push(`${m.milkMl}ml milk`);
         const diaper = [m.poopoo?'💩Poopoo':'', m.weewee?'💧WeeWee':''].filter(Boolean).join('+');
         if (diaper) parts.push(`diaper:${diaper}`);
         if (m.mood) parts.push(m.mood);
         if (m.notes) parts.push(m.notes);
         lines.push(`• ${parts.join(' | ')}`);
+        if (idx < log.meals.length - 1 && log.naps && Number(log.naps[idx]) > 0) {
+          lines.push(`  💤 Nap: ${log.naps[idx]} mins`);
+        }
       });
       if (log.review.helperNote) lines.push(`\nHelper: ${log.review.helperNote}`);
       if (log.review.parentNote) lines.push(`Parent: ${log.review.parentNote}`);
@@ -1902,7 +1828,7 @@
     // =========================================================
     function bindEvents() {
       document.querySelectorAll('.goto-btn').forEach(b => b.onclick = () => {
-        state.activeTab = b.dataset.goto; saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+        state.activeTab = normalizeTab(b.dataset.goto); saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' });
       });
       document.querySelectorAll('.menuday-btn').forEach(b => b.onclick = () => {
         state.menuDate = b.dataset.menudate;
@@ -1913,7 +1839,6 @@
         state.dailyMenus = state.dailyMenus || {};
         state.dailyMenus[mDate] = Object.assign({}, getMenuForDate(mDate));
         state.dailyMenus[mDate][sel.dataset.menuslot] = sel.value;
-        // Also auto-sync that date's log default food
         const log = getLog(mDate);
         const slotIdx = sel.dataset.menuslot === 'lunch' ? 1 : sel.dataset.menuslot === 'snack' ? 2 : 3;
         const opt = (sel.dataset.menuslot === 'snack' ? FRUIT_OPTIONS : MENU_OPTIONS).find(o => o.id === sel.value);
@@ -1923,8 +1848,8 @@
       });
       document.querySelectorAll('.shopwin-btn').forEach(b => b.onclick = () => { state.shopWindow = b.dataset.shopwin; saveState(); render(); });
       document.querySelectorAll('.shop-check').forEach(cb => cb.onchange = () => { state.shopChecks = state.shopChecks || {}; state.shopChecks[cb.dataset.id] = cb.checked; saveState(); render(); });
-      document.querySelectorAll('.sched-btn').forEach(b => b.onclick = () => { state.scheduleMode = b.dataset.sched; saveState(); render(); });
-      document.querySelectorAll('.sched-check').forEach(cb => cb.onchange = () => { getLog(state.selectedDate).scheduleChecks[cb.dataset.id] = cb.checked; saveState(); render(); });
+      document.querySelectorAll('.srange-btn').forEach(b => b.onclick = () => { state.summaryRange = b.dataset.srange; saveState(); render(); });
+      document.querySelectorAll('.editlog-btn').forEach(b => b.onclick = () => { state.selectedDate = b.dataset.editlog; state.activeTab = 'today'; saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       document.querySelectorAll('.replace-check').forEach(cb => cb.onchange = () => { state.replaceChecks[cb.dataset.id] = cb.checked; saveState(); render(); });
       document.querySelectorAll('.bstage-btn').forEach(b => b.onclick = () => { state.builderStage = b.dataset.bstage; saveState(); render(); });
       document.querySelectorAll('.bprot-btn').forEach(b => b.onclick = () => { state.builderProtein = b.dataset.bprot; saveState(); render(); });
@@ -1952,6 +1877,15 @@
       if (logDate) logDate.onchange = () => { state.selectedDate = logDate.value || TODAY; saveState(); render(); };
       document.querySelectorAll('.pickdate-btn').forEach(b => b.onclick = () => { state.selectedDate = b.dataset.pickdate; saveState(); render(); });
       document.querySelectorAll('.safety-check').forEach(cb => cb.onchange = () => { getLog(state.selectedDate).safetyChecks[cb.dataset.id] = cb.checked; saveState(); render(); });
+      document.querySelectorAll('.nap-sel').forEach(sel => sel.onchange = () => {
+        const log = getLog(state.selectedDate);
+        log.naps = log.naps || {};
+        log.naps[Number(sel.dataset.napidx)] = Number(sel.value || 0);
+        saveState();
+        const totalNap = [0,1,2,3].reduce((s,k) => s + (Number(log.naps[k])||0), 0);
+        const nv = document.getElementById('nap-total-val');
+        if (nv) nv.textContent = totalNap >= 60 ? `${(totalNap/60).toFixed(1).replace('.0','')}h` : `${totalNap}m`;
+      });
       document.querySelectorAll('.meal-chk').forEach(cb => cb.onchange = () => {
         getLog(state.selectedDate).meals[Number(cb.dataset.idx)][cb.dataset.field] = cb.checked;
         saveState(); render();
@@ -1996,12 +1930,12 @@
     function render() {
       renderChrome();
       const main = document.getElementById('app-main');
-      if (state.activeTab === 'overview') main.innerHTML = renderOverview();
-      else if (state.activeTab === 'portions') main.innerHTML = renderPortions();
-      else if (state.activeTab === 'intro') main.innerHTML = renderIntro();
+      if (state.activeTab === 'today') main.innerHTML = renderToday();
+      else if (state.activeTab === 'shopping') main.innerHTML = renderShopping();
+      else if (state.activeTab === 'summary') main.innerHTML = renderSummary();
+      else if (state.activeTab === 'progress') main.innerHTML = renderProgress();
       else if (state.activeTab === 'recipes') main.innerHTML = renderRecipes();
-      else if (state.activeTab === 'checklist') main.innerHTML = renderChecklist();
-      else if (state.activeTab === 'safety') main.innerHTML = renderSafety();
+      else main.innerHTML = renderToday();
       bindEvents();
     }
 
