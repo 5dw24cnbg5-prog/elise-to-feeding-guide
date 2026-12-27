@@ -217,6 +217,8 @@
             selectedDate: p.selectedDate || TODAY,
             menuDate: p.menuDate || TODAY,
             summaryRange: p.summaryRange || 'weekly',
+            summaryMonth: p.summaryMonth || TODAY.slice(0, 7),
+            summaryAnchor: p.summaryAnchor || TODAY,
             dailyMenus: p.dailyMenus || {},
             shopWindow: p.shopWindow || 'd1_3',
             shopChecks: p.shopChecks || {},
@@ -230,7 +232,7 @@
         lang: 'all', activeTab: 'today', scheduleMode: 'transition',
         recipeFilter: 'all', recipeServings: 1, builderStage: '8.5m',
         builderProtein: 'tofu', selectedDate: TODAY,
-        menuDate: TODAY, summaryRange: 'weekly', dailyMenus: {}, shopWindow: 'd1_3', shopChecks: {},
+        menuDate: TODAY, summaryRange: 'weekly', summaryMonth: TODAY.slice(0, 7), summaryAnchor: TODAY, dailyMenus: {}, shopWindow: 'd1_3', shopChecks: {},
         introTracker: {}, dailyLogs: {}, replaceChecks: {}
       };
     }
@@ -1470,41 +1472,97 @@
     // TAB 3: SUMMARY (WEEKLY & MONTHLY BAR CHARTS)
     // =========================================================
     function renderSummary() {
-      const range = state.summaryRange === 'monthly' ? 'monthly' : 'weekly';
-      const daysCount = range === 'monthly' ? 30 : 7;
-      const anchorDate = state.selectedDate || TODAY;
-      const anchorMs = new Date(anchorDate + 'T00:00:00').getTime();
+      const range = ['weekly', 'monthly', 'all'].includes(state.summaryRange) ? state.summaryRange : 'weekly';
+      const anchorDate = state.summaryAnchor || state.selectedDate || TODAY;
+      const allLoggedKeys = Object.keys(state.dailyLogs || {}).sort();
+      const minMonth = '2026-06';
+      const maxMonth = [TODAY.slice(0, 7), ...allLoggedKeys.map(k => k.slice(0, 7))].sort().pop();
 
-      const rows = [];
-      for (let i = daysCount - 1; i >= 0; i--) {
-        const dt = new Date(anchorMs - i * 86400000);
-        const y = dt.getFullYear();
-        const m = String(dt.getMonth() + 1).padStart(2, '0');
-        const d = String(dt.getDate()).padStart(2, '0');
-        const iso = `${y}-${m}-${d}`;
-        const saved = state.dailyLogs && state.dailyLogs[iso];
-        if (saved) {
-          const meals = saved.meals || [];
-          const milk = meals.reduce((s, x) => s + (Number(x.milkMl) || 0), 0);
-          const wee = meals.filter(x => x.weewee).length;
-          const poo = meals.filter(x => x.poopoo).length;
-          const nap = [0, 1, 2, 3].reduce((s, k) => s + (Number(saved.naps && saved.naps[k]) || 0), 0);
-          rows.push({ date: iso, short: `${m}/${d}`, logged: true, milk, wee, poo, nap });
-        } else {
-          rows.push({ date: iso, short: `${m}/${d}`, logged: false, milk: 0, wee: 0, poo: 0, nap: 0 });
+      // Build list of months from 2026-06 to maxMonth
+      const monthsList = [];
+      {
+        let [cy, cm] = minMonth.split('-').map(Number);
+        const [ey, em] = maxMonth.split('-').map(Number);
+        while (cy < ey || (cy === ey && cm <= em)) {
+          monthsList.push(`${cy}-${String(cm).padStart(2, '0')}`);
+          cm++;
+          if (cm > 12) { cm = 1; cy++; }
         }
       }
+      const selMonth = monthsList.includes(state.summaryMonth) ? state.summaryMonth : maxMonth;
 
-      const loggedRows = rows.filter(r => r.logged);
-      const divisor = Math.max(1, loggedRows.length);
-      const sumMilk = loggedRows.reduce((s, r) => s + r.milk, 0);
-      const sumWee = loggedRows.reduce((s, r) => s + r.wee, 0);
-      const sumPoo = loggedRows.reduce((s, r) => s + r.poo, 0);
-      const sumNap = loggedRows.reduce((s, r) => s + r.nap, 0);
-      const avgMilk = loggedRows.length ? Math.round(sumMilk / divisor) : 0;
-      const avgWee = loggedRows.length ? (sumWee / divisor).toFixed(1) : '0.0';
-      const avgPoo = loggedRows.length ? (sumPoo / divisor).toFixed(1) : '0.0';
-      const avgNap = loggedRows.length ? Math.round(sumNap / divisor) : 0;
+      const calcDayStats = (iso) => {
+        const saved = state.dailyLogs && state.dailyLogs[iso];
+        if (!saved) return null;
+        const meals = saved.meals || [];
+        const milk = meals.reduce((s, x) => s + (Number(x.milkMl) || 0), 0);
+        const wee = meals.filter(x => x.weewee).length;
+        const poo = meals.filter(x => x.poopoo).length;
+        const nap = [0, 1, 2, 3].reduce((s, k) => s + (Number(saved.naps && saved.naps[k]) || 0), 0);
+        return { milk, wee, poo, nap };
+      };
+
+      let rows = [];
+      let loggedDaysForBreakdown = [];
+      if (range === 'weekly') {
+        const anchorMs = new Date(anchorDate + 'T00:00:00').getTime();
+        for (let i = 6; i >= 0; i--) {
+          const dt = new Date(anchorMs - i * 86400000);
+          const y = dt.getFullYear(), m = String(dt.getMonth() + 1).padStart(2, '0'), d = String(dt.getDate()).padStart(2, '0');
+          const iso = `${y}-${m}-${d}`;
+          const st = calcDayStats(iso);
+          const row = st ? { date: iso, short: `${m}/${d}`, logged: true, ...st } : { date: iso, short: `${m}/${d}`, logged: false, milk: 0, wee: 0, poo: 0, nap: 0 };
+          rows.push(row);
+          if (st) loggedDaysForBreakdown.push(row);
+        }
+      } else if (range === 'monthly') {
+        const [sy, sm] = selMonth.split('-').map(Number);
+        const daysInMonth = new Date(sy, sm, 0).getDate();
+        const mStr = String(sm).padStart(2, '0');
+        for (let d = 1; d <= daysInMonth; d++) {
+          const dStr = String(d).padStart(2, '0');
+          const iso = `${sy}-${mStr}-${dStr}`;
+          const st = calcDayStats(iso);
+          const row = st ? { date: iso, short: `${mStr}/${dStr}`, logged: true, ...st } : { date: iso, short: `${mStr}/${dStr}`, logged: false, milk: 0, wee: 0, poo: 0, nap: 0 };
+          rows.push(row);
+          if (st) loggedDaysForBreakdown.push(row);
+        }
+      } else {
+        // 'all' — month-by-month averages from 2026-06 onward
+        monthsList.forEach(ym => {
+          const keys = allLoggedKeys.filter(k => k.startsWith(ym + '-'));
+          if (keys.length === 0) {
+            rows.push({ date: ym, short: ym.slice(2), logged: false, milk: 0, wee: 0, poo: 0, nap: 0, daysCount: 0 });
+          } else {
+            let sM = 0, sW = 0, sP = 0, sN = 0;
+            keys.forEach(k => {
+              const st = calcDayStats(k);
+              sM += st.milk; sW += st.wee; sP += st.poo; sN += st.nap;
+              loggedDaysForBreakdown.push({ date: k, short: k.slice(5), logged: true, ...st });
+            });
+            rows.push({
+              date: `${ym} (${keys.length}d)`,
+              short: ym.slice(2),
+              logged: true,
+              milk: Math.round(sM / keys.length),
+              wee: Number((sW / keys.length).toFixed(1)),
+              poo: Number((sP / keys.length).toFixed(1)),
+              nap: Math.round(sN / keys.length),
+              daysCount: keys.length
+            });
+          }
+        });
+      }
+
+      const divisor = Math.max(1, loggedDaysForBreakdown.length);
+      const sumMilk = loggedDaysForBreakdown.reduce((s, r) => s + r.milk, 0);
+      const sumWee = loggedDaysForBreakdown.reduce((s, r) => s + r.wee, 0);
+      const sumPoo = loggedDaysForBreakdown.reduce((s, r) => s + r.poo, 0);
+      const sumNap = loggedDaysForBreakdown.reduce((s, r) => s + r.nap, 0);
+      const avgMilk = loggedDaysForBreakdown.length ? Math.round(sumMilk / divisor) : 0;
+      const avgWee = loggedDaysForBreakdown.length ? (sumWee / divisor).toFixed(1) : '0.0';
+      const avgPoo = loggedDaysForBreakdown.length ? (sumPoo / divisor).toFixed(1) : '0.0';
+      const avgNap = loggedDaysForBreakdown.length ? Math.round(sumNap / divisor) : 0;
 
       const renderBarChart = (title, unit, dataKey, maxFloor, barColor, targetVal) => {
         const rawMax = Math.max(maxFloor, ...rows.map(r => r[dataKey]));
@@ -1513,12 +1571,13 @@
           : Math.max(4, Math.ceil(rawMax / 2) * 2);
         const yTicks = [maxVal, Math.round(maxVal * 0.75), Math.round(maxVal * 0.5), Math.round(maxVal * 0.25), 0];
         const labelStep = range === 'monthly' ? 5 : 1;
-        const chartH = 160; // h-40
+        const chartH = 160;
+        const rangeLbl = range === 'weekly' ? '7 Days' : range === 'monthly' ? selMonth : `${minMonth} → ${maxMonth} (Avg/day)`;
         return `
           <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <h3 class="font-serif-display text-lg sm:text-xl font-semibold">${title}</h3>
-              <span class="text-xs text-[var(--muted-foreground)]">${range === 'weekly' ? '7 Days' : '30 Days'} · Max: ${Math.max(...rows.map(r=>r[dataKey]))} ${unit}</span>
+              <span class="text-xs text-[var(--muted-foreground)]">${esc(rangeLbl)} · Max: ${Math.max(0, ...rows.map(r=>r[dataKey]))} ${unit}</span>
             </div>
             <div class="pt-3">
               <div class="flex items-stretch">
@@ -1528,18 +1587,15 @@
                 </div>
                 <!-- Plot Area -->
                 <div class="flex-1 min-w-0 relative border-b border-[var(--border)]" style="height:${chartH}px;">
-                  <!-- Horizontal Gridlines -->
                   ${[0.25, 0.5, 0.75, 1].map(p => `<div class="absolute inset-x-0 border-t border-[var(--border)]/50 pointer-events-none" style="bottom:${p * chartH}px;"></div>`).join('')}
-                  <!-- Target Reference Line -->
                   ${targetVal ? `<div class="absolute inset-x-0 border-t border-dashed border-[var(--primary)]/70 pointer-events-none flex justify-end z-10" style="bottom:${(targetVal / maxVal) * chartH}px;"><span class="text-[10px] px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] -mt-3 font-medium">Goal ${targetVal} ${unit}</span></div>` : ''}
-                  <!-- Bars -->
                   <div class="relative z-10 flex items-end gap-1 sm:gap-1.5 h-full pl-1 sm:pl-1.5">
                     ${rows.map(r => {
                       const val = r[dataKey];
                       const hPx = val > 0 ? Math.max(4, Math.round((val / maxVal) * (chartH - 4))) : 2;
                       return `
-                        <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0 group" title="${r.date}: ${val} ${unit}">
-                          ${val > 0 && (range === 'weekly' || val === Math.max(...rows.map(x=>x[dataKey]))) ? `<span class="text-[10px] font-mono text-[var(--muted-foreground)] mb-0.5 truncate leading-none">${val}</span>` : ''}
+                        <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0 group" title="${esc(r.date)}: ${val} ${unit}">
+                          ${val > 0 && (range !== 'monthly' || val === Math.max(...rows.map(x=>x[dataKey]))) ? `<span class="text-[10px] font-mono text-[var(--muted-foreground)] mb-0.5 truncate leading-none">${val}</span>` : ''}
                           <div class="w-full rounded-t-md transition-all duration-300 ${r.logged ? '' : 'opacity-25'}" style="height:${hPx}px; background:${val > 0 ? barColor : 'var(--border)'};"></div>
                         </div>
                       `;
@@ -1547,11 +1603,11 @@
                   </div>
                 </div>
               </div>
-              <!-- X-Axis Date Labels -->
+              <!-- X-Axis Labels -->
               <div class="flex gap-1 sm:gap-1.5 pt-1.5 pl-11 sm:pl-[54px]">
                 ${rows.map((r, idx) => `
                   <div class="flex-1 text-center text-[10px] font-mono text-[var(--muted-foreground)] truncate">
-                    ${idx % labelStep === 0 || idx === rows.length - 1 ? r.short : ''}
+                    ${idx % labelStep === 0 || idx === rows.length - 1 ? esc(r.short) : ''}
                   </div>
                 `).join('')}
               </div>
@@ -1564,12 +1620,17 @@
         <div class="space-y-6 fade-in">
           <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <div class="kicker text-[var(--primary)] font-semibold">📊 ${tShort({ en: 'Daily Log Analytics', zh: '每日紀錄圖表統計', tl: 'Buod ng Araw-araw na Log' })}</div>
+              <div class="kicker text-[var(--primary)] font-semibold">📊 ${tShort({ en: 'Daily Log Analytics · Since Jun 2026', zh: '每日紀錄圖表統計 · 2026年6月起', tl: 'Buod ng Log · Simula Jun 2026' })}</div>
               <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: 'Milk, Wee Wee & Poo Poo Summary', zh: '奶量、尿尿及便便統計圖表', tl: 'Buod ng Gatas, Wee Wee at Poo Poo' })}</h2>
             </div>
-            <div class="no-print flex gap-1 p-1 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs">
-              <button data-srange="weekly" class="srange-btn px-3.5 py-1.5 rounded-full font-medium transition-all ${range==='weekly'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">${tShort({ en: 'Weekly (7d)', zh: '每週 (7日)', tl: 'Lingguhan (7d)' })}</button>
-              <button data-srange="monthly" class="srange-btn px-3.5 py-1.5 rounded-full font-medium transition-all ${range==='monthly'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">${tShort({ en: 'Monthly (30d)', zh: '每月 (30日)', tl: 'Buwanan (30d)' })}</button>
+            <div class="no-print flex flex-wrap items-center gap-2">
+              <div class="flex gap-1 p-1 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs">
+                <button data-srange="weekly" class="srange-btn px-3 py-1.5 rounded-full font-medium transition-all ${range==='weekly'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">${tShort({ en: 'Weekly', zh: '每週', tl: 'Linggo' })}</button>
+                <button data-srange="monthly" class="srange-btn px-3 py-1.5 rounded-full font-medium transition-all ${range==='monthly'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">${tShort({ en: 'Monthly', zh: '每月', tl: 'Buwan' })}</button>
+                <button data-srange="all" class="srange-btn px-3 py-1.5 rounded-full font-medium transition-all ${range==='all'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">${tShort({ en: 'All (Jun 26+)', zh: '全部 (6月起)', tl: 'Lahat' })}</button>
+              </div>
+              ${range === 'weekly' ? `<input id="summary-anchor" type="date" min="2026-06-01" value="${esc(anchorDate)}" class="px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium" />` : ''}
+              ${range === 'monthly' ? `<select id="summary-month" class="px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium font-mono">${monthsList.slice().reverse().map(ym => `<option value="${ym}" ${ym===selMonth?'selected':''}>${ym}</option>`).join('')}</select>` : ''}
             </div>
           </div>
 
@@ -1578,7 +1639,7 @@
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-1">
               <div class="kicker text-[var(--muted-foreground)]">🍼 ${tShort({ en: 'Avg Milk / Day', zh: '平均每日奶量', tl: 'Avg Gatas/Araw' })}</div>
               <div class="font-serif-display text-2xl font-semibold tabular-nums">${avgMilk} ml</div>
-              <div class="text-xs text-[var(--muted-foreground)]">${loggedRows.length} ${tShort({ en: 'days logged', zh: '日已紀錄', tl: 'araw naitala' })}</div>
+              <div class="text-xs text-[var(--muted-foreground)]">${loggedDaysForBreakdown.length} ${tShort({ en: 'days logged', zh: '日已紀錄', tl: 'araw naitala' })}</div>
             </div>
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-1">
               <div class="kicker text-[var(--muted-foreground)]">💧 ${tShort({ en: 'Wee Wee Total', zh: '尿尿總次數', tl: 'Kabuuang Wee Wee' })}</div>
@@ -1598,18 +1659,18 @@
           </section>
 
           <!-- 3 Bar Charts -->
-          ${renderBarChart(tShort({ en: '🍼 Milk Content (ml / day)', zh: '🍼 每日總奶量 (ml)', tl: '🍼 Gatas bawat Araw (ml)' }), 'ml', 'milk', 720, 'var(--primary)', 600)}
+          ${renderBarChart(tShort({ en: range==='all' ? '🍼 Avg Milk / Day (ml)' : '🍼 Milk Content (ml / day)', zh: range==='all' ? '🍼 每月平均奶量 (ml/日)' : '🍼 每日總奶量 (ml)', tl: '🍼 Gatas bawat Araw (ml)' }), 'ml', 'milk', 720, 'var(--primary)', 600)}
           <div class="grid md:grid-cols-2 gap-5">
-            ${renderBarChart(tShort({ en: '💧 Wee Wee (diapers / day)', zh: '💧 每日尿尿次數', tl: '💧 Wee Wee bawat Araw' }), '×', 'wee', 6, '#5B9BD5', null)}
-            ${renderBarChart(tShort({ en: '💩 Poo Poo (diapers / day)', zh: '💩 每日便便次數', tl: '💩 Poo Poo bawat Araw' }), '×', 'poo', 4, '#C87D55', null)}
+            ${renderBarChart(tShort({ en: range==='all' ? '💧 Avg Wee Wee / Day' : '💧 Wee Wee (diapers / day)', zh: range==='all' ? '💧 平均尿尿 (次/日)' : '💧 每日尿尿次數', tl: '💧 Wee Wee bawat Araw' }), '×', 'wee', 6, '#5B9BD5', null)}
+            ${renderBarChart(tShort({ en: range==='all' ? '💩 Avg Poo Poo / Day' : '💩 Poo Poo (diapers / day)', zh: range==='all' ? '💩 平均便便 (次/日)' : '💩 每日便便次數', tl: '💩 Poo Poo bawat Araw' }), '×', 'poo', 4, '#C87D55', null)}
           </div>
 
           <!-- Logged Days Table -->
           <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 space-y-3">
-            <h3 class="font-serif-display text-lg font-semibold">${tShort({ en: 'Logged Days Breakdown', zh: '已紀錄日期明細', tl: 'Listahan ng mga Araw' })}</h3>
-            ${loggedRows.length === 0 ? `<p class="text-xs text-[var(--muted-foreground)]">${tShort({ en: 'No days logged yet. Go to TODAY to log meals, milk, naps & diapers!', zh: '暫未有紀錄，請到「今日」分頁填寫飲食、奶量、小睡及換片紀錄！', tl: 'Wala pang naitala. Pumunta sa TODAY para mag-log.' })}</p>` : `
-              <div class="divide-y divide-[var(--border)] text-xs">
-                ${loggedRows.slice().reverse().map(r => `
+            <h3 class="font-serif-display text-lg font-semibold">${tShort({ en: 'Logged Days Breakdown', zh: '已紀錄日期明細', tl: 'Listahan ng mga Araw' })} (${loggedDaysForBreakdown.length})</h3>
+            ${loggedDaysForBreakdown.length === 0 ? `<p class="text-xs text-[var(--muted-foreground)]">${tShort({ en: 'No days logged in this period. Pick another month/week or paste CSV below!', zh: '此區間暫未有紀錄，可切換月份／日期或在下方匯入 CSV！', tl: 'Walang log sa petsang ito.' })}</p>` : `
+              <div class="divide-y divide-[var(--border)] text-xs max-h-80 overflow-y-auto pr-1">
+                ${loggedDaysForBreakdown.slice().reverse().map(r => `
                   <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
                     <button data-editlog="${r.date}" class="editlog-btn font-mono font-semibold text-[var(--primary)] hover:underline">${esc(r.date)} →</button>
                     <div class="flex flex-wrap items-center gap-3">
@@ -1627,13 +1688,13 @@
           <!-- Collapsible CSV Import -->
           <details class="no-print bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5">
             <summary class="flex items-center justify-between text-xs font-semibold">
-              <span>📥 ${tShort({ en: 'Import / Paste More CSV Logs (date,time,wee,poo,med,bath,milk_ml,notes)', zh: '匯入／貼上更多 CSV 紀錄', tl: 'Mag-import ng CSV Log' })}</span>
+              <span>📥 ${tShort({ en: 'Import / Paste CSV Logs (Back to June 2026+)', zh: '匯入／貼上 CSV 紀錄（支援2026年6月起）', tl: 'Mag-import ng CSV Log (Jun 2026+)' })}</span>
               <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
             </summary>
             <div class="pt-3 space-y-2.5 text-xs">
-              <textarea id="csv-import-box" rows="4" class="w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] font-mono text-xs" placeholder="2026-12-06,11:30 am,true,false,false,false,180,"></textarea>
+              <textarea id="csv-import-box" rows="4" class="w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] font-mono text-xs" placeholder="2026-06-15,08:00 am,true,false,false,false,150,"></textarea>
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[var(--muted-foreground)]">${tShort({ en: 'Existing dates will be updated with pasted rows.', zh: '貼上後會更新對應日期的奶量及換片紀錄。', tl: 'Ia-update ang mga petsa mula sa CSV.' })}</span>
+                <span class="text-[var(--muted-foreground)]">${tShort({ en: 'Supports all dates from 2026-06-01 onward.', zh: '支援 2026-06-01 起所有日期。', tl: 'Suportado mula 2026-06-01.' })}</span>
                 <button id="btn-import-csv" class="px-4 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90">Import CSV</button>
               </div>
             </div>
@@ -1970,6 +2031,10 @@
       document.querySelectorAll('.shopwin-btn').forEach(b => b.onclick = () => { state.shopWindow = b.dataset.shopwin; saveState(); render(); });
       document.querySelectorAll('.shop-check').forEach(cb => cb.onchange = () => { state.shopChecks = state.shopChecks || {}; state.shopChecks[cb.dataset.id] = cb.checked; saveState(); render(); });
       document.querySelectorAll('.srange-btn').forEach(b => b.onclick = () => { state.summaryRange = b.dataset.srange; saveState(); render(); });
+      const sumAnchor = document.getElementById('summary-anchor');
+      if (sumAnchor) sumAnchor.onchange = () => { state.summaryAnchor = sumAnchor.value || TODAY; saveState(); render(); };
+      const sumMonth = document.getElementById('summary-month');
+      if (sumMonth) sumMonth.onchange = () => { state.summaryMonth = sumMonth.value; saveState(); render(); };
       document.querySelectorAll('.editlog-btn').forEach(b => b.onclick = () => { state.selectedDate = b.dataset.editlog; state.activeTab = 'today'; saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       document.querySelectorAll('.replace-check').forEach(cb => cb.onchange = () => { state.replaceChecks[cb.dataset.id] = cb.checked; saveState(); render(); });
       document.querySelectorAll('.bstage-btn').forEach(b => b.onclick = () => { state.builderStage = b.dataset.bstage; saveState(); render(); });
