@@ -2034,42 +2034,72 @@
       const activePlan = TWO_WEEK_PLAN.find(p => p.date === mDate);
 
       return `
-        <div class="space-y-8 fade-in">
-          <!-- 1. DAILY LOG FIRST (07:30 – 21:00) -->
-          <section class="space-y-4">
-            <div class="flex flex-wrap items-end justify-between gap-3">
+        <div class="space-y-7 fade-in">
+          <!-- 1. DAILY LOG FIRST (07:30 – 21:00 · SIMPLE ONE-THUMB DESIGN) -->
+          <section class="space-y-3.5">
+            <div class="flex flex-wrap items-end justify-between gap-2.5">
               <div>
-                <div class="kicker font-semibold text-[var(--primary)]">📝 ${tShort({ en: '07:30 – 21:00 · Parent ↔ Helper Log', zh: '07:30 – 21:00 · 每日進食及睡眠紀錄', tl: '07:30 – 21:00 · Talaan Ngayon' })}</div>
+                <div class="kicker font-semibold text-[var(--primary)]">📝 ${tShort({ en: '07:30 – 21:00 · Quick Tap Log', zh: '07:30 – 21:00 · 一按快速紀錄', tl: '07:30 – 21:00 · Mabilis na Log' })}</div>
                 <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: 'Today’s Daily Log 🌸', zh: 'Elise 今日紀錄 🌸', tl: 'Daily Log Ngayon 🌸' })}</h2>
               </div>
-              <div class="no-print flex flex-wrap items-center gap-2">
+              <div class="no-print flex flex-wrap items-center gap-1.5">
                 <input id="log-date" type="date" value="${esc(date)}" class="px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium" />
-                <button id="btn-copy-wa" class="px-3.5 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">Copy WhatsApp</button>
-                <button id="btn-print" class="px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium hover:bg-[var(--content)]">Print</button>
+                <button id="btn-toggle-ocr" class="px-3 py-1.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] text-xs font-semibold hover:opacity-90">📷 ${tShort({ en: 'Scan Book', zh: '影相掃描', tl: 'Scan Book' })}</button>
+                <button id="btn-copy-wa" class="px-3 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">WhatsApp</button>
+                <button id="btn-print" class="hidden sm:inline-flex px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium hover:bg-[var(--content)]">Print</button>
               </div>
+            </div>
+
+            <!-- Collapsible Camera OCR Card (Scan Handwritten Logbook) -->
+            <div id="ocr-panel" class="${state.showOcr ? '' : 'hidden'} no-print bg-[var(--card)] border-2 border-[var(--primary)]/35 rounded-3xl p-4 sm:p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-semibold text-[var(--primary)]">📷 ${tShort({ en: 'Scan Handwritten Logbook (OCR)', zh: '手機影相識別手寫紀錄簿 (OCR)', tl: 'I-scan ang Logbook Gamit ang Camera' })}</div>
+                  <p class="text-[11px] text-[var(--muted-foreground)]">${tShort({ en: 'Snap a photo of your notebook page — reads times, milk ml, wee & poo automatically.', zh: '對住手寫簿影相，自動識別時間、奶量 ml、尿尿及便便並填入今日紀錄。', tl: 'Kunan ng picture ang notebook — babasahin ang oras, gatas ml, wee at poo.' })}</p>
+                </div>
+                <button id="btn-close-ocr" class="text-xs px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)]">✕</button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label for="ocr-camera-input" class="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90">
+                  📸 ${tShort({ en: 'Take Photo / Upload', zh: '開相機影相／揀相', tl: 'Kunan ng Picture' })}
+                </label>
+                <input id="ocr-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
+                <span id="ocr-status" class="text-xs text-[var(--muted-foreground)]"></span>
+              </div>
+              <div id="ocr-preview-wrap" class="hidden grid sm:grid-cols-2 gap-3 pt-1">
+                <img id="ocr-preview-img" alt="Logbook preview" class="w-full max-h-48 object-contain rounded-2xl border border-[var(--border)] bg-[var(--background)]" />
+                <div class="space-y-2">
+                  <textarea id="ocr-raw-text" rows="5" class="w-full p-2.5 rounded-2xl bg-[var(--background)] border border-[var(--border)] font-mono text-xs" placeholder="Detected lines (you can edit before applying):&#10;7:30 180ml wee&#10;11:30 congee 150ml poo"></textarea>
+                  <div class="flex flex-wrap gap-2">
+                    <button id="btn-ocr-reparse" class="px-3 py-1.5 rounded-full bg-[var(--content)] border border-[var(--border)] text-xs font-medium">Re-Parse</button>
+                    <button id="btn-ocr-apply" class="px-4 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">✓ Apply to ${esc(date)}</button>
+                  </div>
+                </div>
+              </div>
+              <div id="ocr-parsed-preview" class="text-xs text-[var(--muted-foreground)]"></div>
             </div>
 
             <!-- Compact Milk, Diaper & Nap KPI Strip -->
-            <div class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 sm:p-5 space-y-2.5">
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl px-4 py-3 space-y-2">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-baseline gap-3">
-                  <span class="kicker text-[var(--muted-foreground)]">${tShort({ en: 'Total Milk', zh: '今日總奶量', tl: 'Gatas' })}</span>
-                  <span id="milk-total-val" class="font-serif-display text-2xl font-semibold tabular-nums">${totalMilk} ml</span>
+                <div class="flex items-baseline gap-2">
+                  <span class="text-xs text-[var(--muted-foreground)] font-medium">🍼</span>
+                  <span id="milk-total-val" class="font-serif-display text-xl font-semibold tabular-nums">${totalMilk} ml</span>
+                  <span id="milk-total-hint" class="text-[11px] text-[var(--muted-foreground)]">${totalMilk<=600&&totalMilk>=450?'✓ 3-milk goal':totalMilk>600?`(Goal 500–600)`:''}</span>
                 </div>
-                <div class="flex flex-wrap items-center gap-2 text-xs">
-                  <span class="px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)]">💧 Wee: <strong id="wee-total-val">${totalWee}</strong></span>
-                  <span class="px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)]">💩 Poo: <strong id="poo-total-val">${totalPoo}</strong></span>
-                  <span class="px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)]">💤 Nap: <strong id="nap-total-val">${totalNapMins >= 60 ? `${(totalNapMins/60).toFixed(1).replace('.0','')}h` : `${totalNapMins}m`}</strong></span>
+                <div class="flex items-center gap-1.5 text-xs font-medium">
+                  <span class="px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)]">💧 <strong id="wee-total-val">${totalWee}</strong></span>
+                  <span class="px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)]">💩 <strong id="poo-total-val">${totalPoo}</strong></span>
+                  <span class="px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)]">💤 <strong id="nap-total-val">${totalNapMins >= 60 ? `${(totalNapMins/60).toFixed(1).replace('.0','')}h` : `${totalNapMins}m`}</strong></span>
                 </div>
               </div>
-              <div class="h-2 w-full rounded-full bg-[var(--content)] overflow-hidden">
+              <div class="h-1.5 w-full rounded-full bg-[var(--content)] overflow-hidden">
                 <div id="milk-total-bar" class="h-full transition-all duration-300" style="width:${Math.min(100,(totalMilk/960)*100)}%; background:${totalMilk<=620?'var(--success)':'var(--primary)'};"></div>
               </div>
-              <div id="milk-total-hint" class="text-xs text-[var(--muted-foreground)]">${totalMilk<=600&&totalMilk>=450?'✓ Within 9–11m target (500–600 ml)':totalMilk>600?`Transitioning · Goal 500–600 ml (−${totalMilk-600} ml)`:'Log milk feeds below'}</div>
             </div>
 
-            <!-- Meal-by-Meal 07:30–21:00 Cards with Minimal Nap Row Between Meals -->
-            <div class="bg-[var(--card)] border border-[var(--border)] rounded-3xl divide-y divide-[var(--border)]">
+            <!-- Simple 2-Line Meal Cards (07:30–21:00) + Minimal Nap Strip -->
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-3xl divide-y divide-[var(--border)] overflow-hidden">
               ${log.meals.map((m, idx) => {
                 const tmDay = getMenuForDate(date);
                 const tLunch = (MENU_OPTIONS.find(o=>o.id===tmDay.lunch)||MENU_OPTIONS[0]).name.en;
@@ -2078,135 +2108,136 @@
                 const curMilk = Number(m.milkMl) || 0;
                 const foodList = m.type === 'snack' ? FRUIT_OPTIONS : MENU_OPTIONS;
                 const curNap = Number(log.naps && log.naps[idx]) || 0;
+                const hasExtra = !!(m.notes || m.fruit || (m.type === 'solid' && (m.texture || m.portion || m.mood)));
 
-                const milkSelectHtml = `
-                  <div class="flex items-center gap-1.5 text-xs">
-                    <span class="text-[var(--muted-foreground)]">🍼 Milk:</span>
-                    <select data-idx="${idx}" data-field="milkMl" class="meal-inp px-3 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-mono font-semibold">
-                      ${milkChoices.map(v => `<option value="${v}" ${curMilk===v?'selected':''}>${v} ml</option>`).join('')}
-                      ${!milkChoices.includes(curMilk) ? `<option value="${curMilk}" selected>${curMilk} ml</option>` : ''}
-                    </select>
-                  </div>`;
-
-                const fruitAfterMilkHtml = m.type === 'snack' ? `
-                  <div class="text-xs space-y-1">
-                    <div class="text-[var(--muted-foreground)] font-medium">🍐 ${tShort({ en: 'Fruit After Milk:', zh: '奶後水果：', tl: 'Prutas Pagkatapos ng Gatas:' })}</div>
-                    <select data-idx="${idx}" data-field="food" class="meal-inp w-full px-3.5 py-2 rounded-full bg-[var(--background)] border border-[var(--border)] font-medium">
-                      <option value="">-- Pick Fruit After Milk · 揀奶後水果 --</option>
-                      <option value="${esc(tSnack)}" ${m.food===tSnack?'selected':''}>⭐ Today’s Fruit: ${esc(tSnack)}</option>
-                      ${FRUIT_OPTIONS.map(o => `<option value="${esc(o.name.en)}" ${m.food===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
-                      ${m.food && ![tSnack, ...FRUIT_OPTIONS.map(o=>o.name.en)].includes(m.food) ? `<option value="${esc(m.food)}" selected>${esc(m.food)}</option>` : ''}
-                    </select>
-                  </div>` : '';
-
-                const solidPickboxHtml = m.type === 'solid' ? `
-                  <div class="grid sm:grid-cols-3 gap-2 text-xs">
-                    <select data-idx="${idx}" data-field="food" class="meal-inp sm:col-span-3 px-3.5 py-2 rounded-full bg-[var(--background)] border border-[var(--border)] font-medium">
-                      <option value="">-- Pick from Today’s Menu · 揀今日食物 --</option>
-                      ${m.slot==='lunch'?`<option value="${esc(tLunch)}" ${m.food===tLunch?'selected':''}>⭐ Today’s Lunch: ${esc(tLunch)}</option>`:''}
-                      ${m.slot==='dinner'?`<option value="${esc(tDinner)}" ${m.food===tDinner?'selected':''}>⭐ Today’s Dinner: ${esc(tDinner)}</option>`:''}
-                      ${foodList.map(o => `<option value="${esc(o.name.en)}" ${m.food===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
-                      ${m.food && ![tLunch, tDinner, ...foodList.map(o=>o.name.en)].includes(m.food) ? `<option value="${esc(m.food)}" selected>${esc(m.food)}</option>` : ''}
-                    </select>
-                    <select data-idx="${idx}" data-field="fruit" class="meal-inp sm:col-span-3 px-3.5 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                      <option value="">🍐 Optional Fruit After Meal · 可選餐後水果</option>
-                      ${FRUIT_OPTIONS.map(o => `<option value="${esc(o.name.en)}" ${m.fruit===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
-                    </select>
-                    <select data-idx="${idx}" data-field="texture" class="meal-inp px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                      <option value="">Texture · 質感</option>
-                      <option value="smooth" ${m.texture==='smooth'?'selected':''}>Smooth · 幼滑</option>
-                      <option value="mashed" ${m.texture==='mashed'?'selected':''}>Mashed · 泥蓉</option>
-                      <option value="lumps" ${m.texture==='lumps'?'selected':''}>Soft lumps · 軟粒</option>
-                      <option value="chopped" ${m.texture==='chopped'?'selected':''}>Minced · 幼碎</option>
-                    </select>
-                    <select data-idx="${idx}" data-field="portion" class="meal-inp px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                      <option value="">Portion · 食量</option>
-                      <option value="few_tsp" ${m.portion==='few_tsp'?'selected':''}>1–2 tsp</option>
-                      <option value="quarter" ${m.portion==='quarter'?'selected':''}>¼ bowl</option>
-                      <option value="half" ${m.portion==='half'?'selected':''}>½ bowl</option>
-                      <option value="three_q" ${m.portion==='three_q'?'selected':''}>¾ bowl</option>
-                      <option value="full" ${m.portion==='full'?'selected':''}>1 bowl</option>
-                    </select>
-                    <select data-idx="${idx}" data-field="mood" class="meal-inp px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                      <option value="">Reaction · 反應</option>
-                      <option value="loved" ${m.mood==='loved'?'selected':''}>😊 Loved it</option>
-                      <option value="ok" ${m.mood==='ok'?'selected':''}>🙂 Ate OK</option>
-                      <option value="tired" ${m.mood==='tired'?'selected':''}>😐 Tired chewing</option>
-                      <option value="refused" ${m.mood==='refused'?'selected':''}>🙁 Refused</option>
-                      <option value="gagged" ${m.mood==='gagged'?'selected':''}>😮 Gagged slightly</option>
-                    </select>
-                  </div>` : '';
+                const foodSelectHtml = m.type === 'snack' ? `
+                  <select data-idx="${idx}" data-field="food" class="meal-inp flex-1 min-w-[160px] px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-medium">
+                    <option value="">🍐 Fruit after milk...</option>
+                    <option value="${esc(tSnack)}" ${m.food===tSnack?'selected':''}>⭐ ${esc(tSnack)}</option>
+                    ${FRUIT_OPTIONS.map(o => `<option value="${esc(o.name.en)}" ${m.food===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
+                    ${m.food && ![tSnack, ...FRUIT_OPTIONS.map(o=>o.name.en)].includes(m.food) ? `<option value="${esc(m.food)}" selected>${esc(m.food)}</option>` : ''}
+                  </select>` : m.type === 'solid' ? `
+                  <select data-idx="${idx}" data-field="food" class="meal-inp flex-1 min-w-[160px] px-3 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-medium">
+                    <option value="">🥣 Pick meal...</option>
+                    ${m.slot==='lunch'?`<option value="${esc(tLunch)}" ${m.food===tLunch?'selected':''}>⭐ ${esc(tLunch)}</option>`:''}
+                    ${m.slot==='dinner'?`<option value="${esc(tDinner)}" ${m.food===tDinner?'selected':''}>⭐ ${esc(tDinner)}</option>`:''}
+                    ${foodList.map(o => `<option value="${esc(o.name.en)}" ${m.food===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
+                    ${m.food && ![tLunch, tDinner, ...foodList.map(o=>o.name.en)].includes(m.food) ? `<option value="${esc(m.food)}" selected>${esc(m.food)}</option>` : ''}
+                  </select>` : '';
 
                 const napStripHtml = idx < log.meals.length - 1 ? `
-                  <div class="px-4 py-1.5 bg-[var(--content)]/45 flex items-center justify-between gap-2 text-xs">
-                    <span class="text-[var(--muted-foreground)] font-medium">💤 ${tShort(napLabels[idx])}</span>
+                  <div class="px-4 py-1 bg-[var(--content)]/40 flex items-center justify-between gap-2 text-xs">
+                    <span class="text-[var(--muted-foreground)]">💤 ${tShort(napLabels[idx])}</span>
                     <select data-napidx="${idx}" class="nap-sel px-2.5 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium">
                       ${napChoices.map(nc => `<option value="${nc.v}" ${curNap===nc.v?'selected':''}>${tShort(nc.label)}</option>`).join('')}
                     </select>
                   </div>` : '';
 
                 return `
-                <div class="p-4 sm:p-5 space-y-2.5">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5">
-                      <input type="time" data-idx="${idx}" data-field="time" value="${esc(m.time)}" class="meal-inp px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-mono" />
-                      <span class="text-sm font-semibold">${tShort(slotLabel(m.slot))}</span>
+                <div class="px-4 py-3 space-y-2">
+                  <!-- Row 1: Time + Slot + Milk ml -->
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <input type="time" data-idx="${idx}" data-field="time" value="${esc(m.time)}" class="meal-inp px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-mono shrink-0" />
+                      <span class="text-sm font-semibold truncate">${tShort(slotLabel(m.slot))}</span>
                     </div>
-                    ${milkSelectHtml}
+                    <select data-idx="${idx}" data-field="milkMl" class="meal-inp px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-mono font-semibold shrink-0">
+                      ${milkChoices.map(v => `<option value="${v}" ${curMilk===v?'selected':''}>🍼 ${v} ml</option>`).join('')}
+                      ${!milkChoices.includes(curMilk) ? `<option value="${curMilk}" selected>🍼 ${curMilk} ml</option>` : ''}
+                    </select>
                   </div>
 
-                  <!-- Diaper Check Before Meal -->
-                  <div class="flex flex-wrap items-center gap-2 text-xs">
-                    <span class="text-[var(--muted-foreground)]">🧷 ${tShort({ en: 'Diaper:', zh: '換片：', tl: 'Diaper:' })}</span>
-                    <label class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border cursor-pointer transition-colors ${m.poopoo?'bg-[var(--warning)]/20 border-[var(--warning)]':'bg-[var(--background)] border-[var(--border)]'}">
-                      <input type="checkbox" class="big-check meal-chk" data-idx="${idx}" data-field="poopoo" ${m.poopoo?'checked':''} />
-                      <span>💩 Poopoo · 便便</span>
+                  <!-- Row 2: One-Tap Poo / Wee Pills + Food Pickbox + More Details -->
+                  <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                    <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border cursor-pointer select-none transition-colors ${m.poopoo?'bg-[var(--warning)]/25 border-[var(--warning)] font-semibold':'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)]'}">
+                      <input type="checkbox" class="sr-only meal-chk" data-idx="${idx}" data-field="poopoo" ${m.poopoo?'checked':''} />
+                      <span>💩 Poo</span>
                     </label>
-                    <label class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border cursor-pointer transition-colors ${m.weewee?'bg-[var(--primary)]/15 border-[var(--primary)]':'bg-[var(--background)] border-[var(--border)]'}">
-                      <input type="checkbox" class="big-check meal-chk" data-idx="${idx}" data-field="weewee" ${m.weewee?'checked':''} />
-                      <span>💧 Wee Wee · 尿尿</span>
+                    <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border cursor-pointer select-none transition-colors ${m.weewee?'bg-[var(--primary)]/18 border-[var(--primary)] font-semibold text-[var(--foreground)]':'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)]'}">
+                      <input type="checkbox" class="sr-only meal-chk" data-idx="${idx}" data-field="weewee" ${m.weewee?'checked':''} />
+                      <span>💧 Wee</span>
                     </label>
+                    ${foodSelectHtml}
                   </div>
 
-                  ${fruitAfterMilkHtml}
-                  ${solidPickboxHtml}
-                  <input type="text" data-idx="${idx}" data-field="notes" value="${esc(m.notes)}" placeholder="Notes (e.g. finished well / custom food)..." class="meal-inp w-full px-3.5 py-1.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs placeholder:text-[var(--placeholder)]" />
+                  <!-- Expandable Details (Texture / Portion / Reaction / Notes) -->
+                  <details class="text-xs">
+                    <summary class="inline-flex items-center gap-1 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] py-0.5">
+                      <span>${hasExtra ? '📝 Details / Notes ✓' : '+ Notes / Portion'}</span>
+                    </summary>
+                    <div class="pt-2 space-y-2">
+                      ${m.type === 'solid' ? `
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                          <select data-idx="${idx}" data-field="portion" class="meal-inp px-2.5 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+                            <option value="">Portion</option>
+                            <option value="few_tsp" ${m.portion==='few_tsp'?'selected':''}>1–2 tsp</option>
+                            <option value="quarter" ${m.portion==='quarter'?'selected':''}>¼ bowl</option>
+                            <option value="half" ${m.portion==='half'?'selected':''}>½ bowl</option>
+                            <option value="three_q" ${m.portion==='three_q'?'selected':''}>¾ bowl</option>
+                            <option value="full" ${m.portion==='full'?'selected':''}>1 bowl</option>
+                          </select>
+                          <select data-idx="${idx}" data-field="texture" class="meal-inp px-2.5 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+                            <option value="">Texture</option>
+                            <option value="smooth" ${m.texture==='smooth'?'selected':''}>Smooth</option>
+                            <option value="mashed" ${m.texture==='mashed'?'selected':''}>Mashed</option>
+                            <option value="lumps" ${m.texture==='lumps'?'selected':''}>Soft lumps</option>
+                            <option value="chopped" ${m.texture==='chopped'?'selected':''}>Minced</option>
+                          </select>
+                          <select data-idx="${idx}" data-field="mood" class="meal-inp px-2.5 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+                            <option value="">Reaction</option>
+                            <option value="loved" ${m.mood==='loved'?'selected':''}>😊 Loved</option>
+                            <option value="ok" ${m.mood==='ok'?'selected':''}>🙂 OK</option>
+                            <option value="tired" ${m.mood==='tired'?'selected':''}>😐 Tired</option>
+                            <option value="refused" ${m.mood==='refused'?'selected':''}>🙁 Refused</option>
+                            <option value="gagged" ${m.mood==='gagged'?'selected':''}>😮 Gagged</option>
+                          </select>
+                          <select data-idx="${idx}" data-field="fruit" class="meal-inp px-2.5 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+                            <option value="">+ Fruit</option>
+                            ${FRUIT_OPTIONS.map(o => `<option value="${esc(o.name.en)}" ${m.fruit===o.name.en?'selected':''}>${tShort(o.name)}</option>`).join('')}
+                          </select>
+                        </div>` : ''}
+                      <input type="text" data-idx="${idx}" data-field="notes" value="${esc(m.notes)}" placeholder="Notes (e.g. bath, med, congee)..." class="meal-inp w-full px-3 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs placeholder:text-[var(--placeholder)]" />
+                    </div>
+                  </details>
                 </div>
                 ${napStripHtml}`;
               }).join('')}
             </div>
 
-            <!-- End-of-Day Review -->
-            <div class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 sm:p-5 space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="font-serif-display text-lg font-semibold">${tShort({ en: 'End-of-Day Review', zh: '每日檢討與回覆', tl: 'Review ng Araw' })}</h3>
+            <!-- Compact End-of-Day Review -->
+            <details class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 sm:p-5">
+              <summary class="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
+                <span>📋 ${tShort({ en: 'End-of-Day Review (Vit D, Water, Notes)', zh: '每日檢討 (維D、飲水、備註)', tl: 'Review ng Araw' })}</span>
+                <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              <div class="pt-3 space-y-3">
                 <div class="flex flex-wrap gap-2 text-xs">
-                  <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] cursor-pointer"><input type="checkbox" class="big-check rev-check" data-field="vitD" ${log.review.vitD?'checked':''}/><span>Vit D</span></label>
-                  <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] cursor-pointer"><input type="checkbox" class="big-check rev-check" data-field="waterCup" ${log.review.waterCup?'checked':''}/><span>💧 Cup water</span></label>
+                  <label class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] cursor-pointer"><input type="checkbox" class="big-check rev-check" data-field="vitD" ${log.review.vitD?'checked':''}/><span>Vit D</span></label>
+                  <label class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] cursor-pointer"><input type="checkbox" class="big-check rev-check" data-field="waterCup" ${log.review.waterCup?'checked':''}/><span>💧 Cup water</span></label>
                 </div>
+                <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
+                  <select data-field="stool" class="rev-inp px-3 py-2 rounded-full bg-[var(--background)] border border-[var(--border)]">
+                    <option value="normal" ${log.review.stool==='normal'?'selected':''}>Poop: Normal</option>
+                    <option value="soft" ${log.review.stool==='soft'?'selected':''}>Poop: Soft/bits</option>
+                    <option value="hard" ${log.review.stool==='hard'?'selected':''}>Poop: Hard</option>
+                    <option value="diarrhea" ${log.review.stool==='diarrhea'?'selected':''}>Poop: Diarrhea</option>
+                    <option value="blood" ${log.review.stool==='blood'?'selected':''}>⚠️ Blood/mucus</option>
+                  </select>
+                  <select data-field="allergy" class="rev-inp px-3 py-2 rounded-full bg-[var(--background)] border border-[var(--border)]">
+                    <option value="none" ${log.review.allergy==='none'?'selected':''}>Allergy: None ✓</option>
+                    <option value="rash" ${log.review.allergy==='rash'?'selected':''}>⚠️ Rash/hives</option>
+                    <option value="swelling" ${log.review.allergy==='swelling'?'selected':''}>🚨 Swelling!</option>
+                    <option value="vomit" ${log.review.allergy==='vomit'?'selected':''}>⚠️ Vomiting</option>
+                  </select>
+                  <textarea data-field="helperNote" rows="2" class="rev-inp w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] placeholder:text-[var(--placeholder)]" placeholder="Helper notes (Auntie)...">${esc(log.review.helperNote)}</textarea>
+                  <textarea data-field="parentNote" rows="2" class="rev-inp w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] placeholder:text-[var(--placeholder)]" placeholder="Parent review / tomorrow’s plan...">${esc(log.review.parentNote)}</textarea>
+                </div>
+                ${recentDates.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${recentDates.map(d => {
+                  const ml = (state.dailyLogs[d].meals||[]).reduce((s,m)=>s+(Number(m.milkMl)||0),0);
+                  return `<button data-pickdate="${d}" class="pickdate-btn px-2.5 py-1 rounded-full text-xs border ${d===date?'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)]':'bg-[var(--background)] border-[var(--border)]'}">${esc(d)} · ${ml} ml</button>`;
+                }).join('')}</div>` : ''}
               </div>
-              <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
-                <select data-field="stool" class="rev-inp px-3 py-2 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                  <option value="normal" ${log.review.stool==='normal'?'selected':''}>Poop: Normal</option>
-                  <option value="soft" ${log.review.stool==='soft'?'selected':''}>Poop: Soft/bits</option>
-                  <option value="hard" ${log.review.stool==='hard'?'selected':''}>Poop: Hard</option>
-                  <option value="diarrhea" ${log.review.stool==='diarrhea'?'selected':''}>Poop: Diarrhea</option>
-                  <option value="blood" ${log.review.stool==='blood'?'selected':''}>⚠️ Blood/mucus</option>
-                </select>
-                <select data-field="allergy" class="rev-inp px-3 py-2 rounded-full bg-[var(--background)] border border-[var(--border)]">
-                  <option value="none" ${log.review.allergy==='none'?'selected':''}>Allergy: None ✓</option>
-                  <option value="rash" ${log.review.allergy==='rash'?'selected':''}>⚠️ Rash/hives</option>
-                  <option value="swelling" ${log.review.allergy==='swelling'?'selected':''}>🚨 Swelling!</option>
-                  <option value="vomit" ${log.review.allergy==='vomit'?'selected':''}>⚠️ Vomiting</option>
-                </select>
-                <textarea data-field="helperNote" rows="2" class="rev-inp w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] placeholder:text-[var(--placeholder)]" placeholder="Helper notes (Auntie)...">${esc(log.review.helperNote)}</textarea>
-                <textarea data-field="parentNote" rows="2" class="rev-inp w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] placeholder:text-[var(--placeholder)]" placeholder="Parent review / tomorrow’s plan...">${esc(log.review.parentNote)}</textarea>
-              </div>
-              ${recentDates.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${recentDates.map(d => {
-                const ml = (state.dailyLogs[d].meals||[]).reduce((s,m)=>s+(Number(m.milkMl)||0),0);
-                return `<button data-pickdate="${d}" class="pickdate-btn px-2.5 py-1 rounded-full text-xs border ${d===date?'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)]':'bg-[var(--background)] border-[var(--border)]'}">${esc(d)} · ${ml} ml</button>`;
-              }).join('')}</div>` : ''}
-            </div>
+            </details>
           </section>
 
           <!-- 2. TODAY'S SUGGESTED MENU (2-DAY BATCH BLOCKS) -->
@@ -3140,6 +3171,112 @@
         } else {
           showToast('No valid YYYY-MM-DD rows found');
         }
+      };
+
+      // Camera OCR (Scan Handwritten Logbook)
+      const btnToggleOcr = document.getElementById('btn-toggle-ocr');
+      if (btnToggleOcr) btnToggleOcr.onclick = () => { state.showOcr = !state.showOcr; saveState(); render(); };
+      const btnCloseOcr = document.getElementById('btn-close-ocr');
+      if (btnCloseOcr) btnCloseOcr.onclick = () => { state.showOcr = false; saveState(); render(); };
+
+      function parseOcrLines(rawText) {
+        const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const parsed = [];
+        lines.forEach(line => {
+          const tm = line.match(/\b(\d{1,2})[:.](\d{2})\s*(am|pm)?\b/i) || line.match(/\b(\d{1,2})\s*(am|pm)\b/i);
+          if (!tm) return;
+          let h = Number(tm[1]), min = tm[3] !== undefined ? Number(tm[2]) : 0;
+          const ap = (tm[3] !== undefined ? tm[3] : tm[2] || '').toLowerCase();
+          if (ap === 'pm' && h < 12) h += 12;
+          if (ap === 'am' && h === 12) h = 0;
+          const hhmm = `${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}`;
+          const mins = h * 60 + min;
+          const slotIdx = mins < 600 ? 0 : mins < 810 ? 1 : mins < 1020 ? 2 : mins < 1200 ? 3 : 4;
+          const rest = line.replace(tm[0], ' ');
+          const mlMatch = rest.match(/\b(\d{2,3})\s*ml\b/i) || rest.match(/\b(60|70|80|90|100|110|120|130|140|150|160|170|180|190|200|210|240)\b/);
+          const milkMl = mlMatch ? Number(mlMatch[1]) : 0;
+          const wee = /\b(wee|pee|wet)\b|尿/i.test(rest);
+          const poo = /\b(poo|poop|stool)\b|便|屎/i.test(rest);
+          const note = rest.replace(/\b\d{2,3}\s*ml\b/gi, '').replace(/\b(wee|pee|wet|poo|poop|stool)\b/gi, '').replace(/\s+/g, ' ').trim();
+          parsed.push({ slotIdx, time: hhmm, milkMl, wee, poo, note });
+        });
+        return parsed;
+      }
+
+      const showOcrPreview = (txt) => {
+        const prev = document.getElementById('ocr-parsed-preview');
+        const items = parseOcrLines(txt);
+        if (!prev) return;
+        if (!items.length) {
+          prev.textContent = 'No timed rows detected yet — format example: 7:30 180ml wee';
+        } else {
+          prev.innerHTML = '<strong>Detected:</strong> ' + items.map(it =>
+            `<span class="inline-block mr-2 px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)]">${esc(it.time)} · ${it.milkMl}ml ${it.wee?'💧':''}${it.poo?'💩':''} ${esc(it.note)}</span>`
+          ).join('');
+        }
+      };
+
+      const ocrInput = document.getElementById('ocr-camera-input');
+      if (ocrInput) ocrInput.onchange = async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const statusEl = document.getElementById('ocr-status');
+        const wrapEl = document.getElementById('ocr-preview-wrap');
+        const imgEl = document.getElementById('ocr-preview-img');
+        const rawBox = document.getElementById('ocr-raw-text');
+        if (wrapEl) wrapEl.classList.remove('hidden');
+        if (imgEl) imgEl.src = URL.createObjectURL(file);
+        if (statusEl) statusEl.textContent = 'Loading OCR engine…';
+        try {
+          if (!window.Tesseract) {
+            await new Promise((res, rej) => {
+              const s = document.createElement('script');
+              s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+              s.onload = res; s.onerror = rej;
+              document.head.appendChild(s);
+            });
+          }
+          const result = await window.Tesseract.recognize(file, 'eng', {
+            logger: m => {
+              if (statusEl && m.status === 'recognizing text') {
+                statusEl.textContent = `Reading notebook… ${Math.round((m.progress || 0) * 100)}%`;
+              }
+            }
+          });
+          const text = (result && result.data && result.data.text || '').trim();
+          if (rawBox) rawBox.value = text;
+          if (statusEl) statusEl.textContent = 'Done! Review & tap Apply ✓';
+          showOcrPreview(text);
+        } catch (err) {
+          if (statusEl) statusEl.textContent = 'OCR offline/unavailable — type or edit lines below.';
+        }
+      };
+
+      const btnReparse = document.getElementById('btn-ocr-reparse');
+      if (btnReparse) btnReparse.onclick = () => {
+        const rawBox = document.getElementById('ocr-raw-text');
+        showOcrPreview(rawBox ? rawBox.value : '');
+      };
+
+      const btnApplyOcr = document.getElementById('btn-ocr-apply');
+      if (btnApplyOcr) btnApplyOcr.onclick = () => {
+        const rawBox = document.getElementById('ocr-raw-text');
+        const items = parseOcrLines(rawBox ? rawBox.value : '');
+        if (!items.length) { showToast('No valid time/milk lines found'); return; }
+        const log = getLog(state.selectedDate);
+        items.forEach(it => {
+          const m = log.meals[it.slotIdx];
+          if (!m) return;
+          m.time = it.time;
+          if (it.milkMl > 0) m.milkMl = it.milkMl;
+          if (it.wee) m.weewee = true;
+          if (it.poo) m.poopoo = true;
+          if (it.note) m.notes = [m.notes, it.note].filter(Boolean).join(' · ');
+        });
+        state.showOcr = false;
+        saveState();
+        render();
+        showToast(`Applied ${items.length} scanned entry(s) ✓`);
       };
     }
 
