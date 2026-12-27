@@ -178,6 +178,47 @@
   <!-- Phone Bottom Navigation Bar (one-thumb use!) -->
   <nav id="bottom-nav" class="no-print sm:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--background)]/96 backdrop-blur-md border-t border-[var(--border)] shadow-[0_-4px_20px_rgba(45,30,36,0.06)] safe-bottom" aria-label="Mobile sections"></nav>
 
+  <!-- Google Sheets Cloud Sync Modal -->
+  <div id="sheet-sync-modal" class="no-print hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="kicker font-semibold text-[var(--primary)]">☁️ Google Drive Live Sync</div>
+          <h2 class="font-serif-display text-2xl font-semibold mt-0.5">Elise’s Google Sheet</h2>
+          <p id="sheet-sync-status" class="text-xs text-[var(--muted-foreground)] mt-1">All 928 historical CSV rows are saved in your Google Sheet.</p>
+        </div>
+        <button type="button" id="btn-close-sheet-modal" class="w-8 h-8 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs shrink-0">✕</button>
+      </div>
+      <div class="flex flex-wrap gap-2 text-xs">
+        <a href="https://docs.google.com/spreadsheets/d/1-NB6-r0Xn3vw8GVZvWs7gEBKBMcmwLvea5XxUBLAJcw/edit" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-semibold hover:opacity-90">📊 Open Daily Feeding Log ↗</a>
+        <button type="button" id="btn-copy-gas-code" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--content)] border border-[var(--border)] font-medium hover:opacity-90">📋 Copy Apps Script Code</button>
+      </div>
+      <div class="p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] text-[11px] text-[var(--muted-foreground)] space-y-1">
+        <div class="font-semibold text-[var(--foreground)]">1-time setup (~60s) to sync Phone, iPad & Laptop:</div>
+        <ol class="list-decimal pl-4 space-y-0.5">
+          <li>Open your Sheet → <strong>Extensions → Apps Script</strong></li>
+          <li>Paste copied code → <strong>Save</strong> → <strong>Deploy → New deployment → Web app</strong></li>
+          <li>Execute as: <strong>Me</strong> · Who has access: <strong>Anyone</strong></li>
+          <li>Paste the <code>.../exec</code> URL below and tap <strong>Save & Pull</strong>!</li>
+        </ol>
+      </div>
+      <div class="space-y-2.5 text-xs">
+        <label class="block space-y-1">
+          <span class="font-semibold">Apps Script Web App URL (ends in /exec)</span>
+          <input id="sheet-sync-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] font-mono text-[11px]" />
+        </label>
+        <label class="block space-y-1">
+          <span class="font-semibold">Optional Sync Passcode (blank if not set)</span>
+          <input id="sheet-sync-token" type="password" placeholder="Leave blank by default" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+        </label>
+      </div>
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--border)] text-xs">
+        <button type="button" id="btn-sheet-push-all" class="px-3.5 py-2 rounded-full bg-[var(--content)] border border-[var(--border)] font-medium hover:opacity-90">↑ Push Local</button>
+        <button type="button" id="btn-sheet-save-pull" class="px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90">Save & Pull ↓</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast (sits cleanly above phone bottom bar) -->
   <div id="toast" class="no-print fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 max-w-[90vw] text-center"></div>
 
@@ -244,6 +285,7 @@
             replaceChecks: p.replaceChecks || {},
             customRecipes: p.customRecipes || [],
             customMenuOptions: p.customMenuOptions || [],
+            sheetSync: p.sheetSync || { url: '', token: '', lastSync: '' },
             seedVersion: p.seedVersion || 1
           };
         }
@@ -253,12 +295,14 @@
         recipeFilter: 'all', recipeServings: 1, builderStage: '8.5m',
         builderProtein: 'tofu', selectedDate: TODAY,
         menuDate: TODAY, summaryRange: 'weekly', summaryMonth: TODAY.slice(0, 7), summaryAnchor: TODAY, dailyMenus: {}, shopWindow: 'd1_3', shopChecks: {},
-        introTracker: {}, dailyLogs: {}, replaceChecks: {}, customRecipes: [], customMenuOptions: [], seedVersion: 1
+        introTracker: {}, dailyLogs: {}, replaceChecks: {}, customRecipes: [], customMenuOptions: [],
+        sheetSync: { url: '', token: '', lastSync: '' }, seedVersion: 1
       };
     }
 
     let state = loadState();
     let menuDraft = null;
+    let showSheetModal = false;
     function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
     function getLog(d) {
       if (!state.dailyLogs[d]) state.dailyLogs[d] = defaultDailyLog(d);
@@ -2146,12 +2190,231 @@
       recipes:  { en: 'Recipes', zh: '食譜', tl: 'Resipe' }
     };
 
+
+    // =========================================================
+    // GOOGLE SHEETS LIVE SYNC (Daily Feeding Log)
+    // =========================================================
+    const GAS_CODE_TEMPLATE = "/**\n * Google Apps Script backend for Elise To's Little Table\n * Bound to Google Sheet: 1-NB6-r0Xn3vw8GVZvWs7gEBKBMcmwLvea5XxUBLAJcw\n *\n * Setup (1-time, ~60 seconds):\n * 1. Open your Google Sheet -> Extensions -> Apps Script\n * 2. Delete default code, paste this entire file, and press Save\n * 3. Click Deploy -> New deployment -> Select type: Web app\n * 4. Execute as: \"Me\" | Who has access: \"Anyone\"\n * 5. Click Deploy, authorize, and copy the Web app URL (ends in /exec)\n * 6. In Elise's website, tap the cloud icon (\u2601\ufe0f) -> paste the URL -> Save & Sync!\n */\n\nconst SPREADSHEET_ID = '1-NB6-r0Xn3vw8GVZvWs7gEBKBMcmwLvea5XxUBLAJcw';\n// Optional: set a passcode here (must match the passcode box in the web app)\nconst SYNC_TOKEN = '';\n\nconst LOG_HEADERS = ['date','time','wee','poo','med','bath','milk_ml','notes','slot','food','portion','texture','mood','fruit','nap_mins','updated_at'];\nconst MENU_HEADERS = ['date','lunch','snack','dinner','updated_at'];\nconst RECIPE_HEADERS = ['id','title_en','title_zh','title_tl','photo','ingredients_json','steps_json','tip_json','created_at'];\n\nfunction getSS_() {\n  return SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SPREADSHEET_ID);\n}\n\nfunction getSheet_(name, headers) {\n  const ss = getSS_();\n  let sh = ss.getSheetByName(name);\n  if (!sh) {\n    sh = ss.insertSheet(name);\n    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#F8E5EC');\n  }\n  return sh;\n}\n\nfunction jsonOut_(obj) {\n  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);\n}\n\nfunction checkToken_(token) {\n  return !SYNC_TOKEN || String(token || '') === SYNC_TOKEN;\n}\n\nfunction readTable_(sh) {\n  const vals = sh.getDataRange().getValues();\n  if (vals.length < 2) return [];\n  const headers = vals[0].map(String);\n  const rows = [];\n  for (let i = 1; i < vals.length; i++) {\n    const r = vals[i];\n    if (!r || r.every(c => c === '' || c === null)) continue;\n    const obj = {};\n    headers.forEach((h, idx) => {\n      let v = r[idx];\n      if (v instanceof Date) {\n        if (h === 'date') v = Utilities.formatDate(v, 'Asia/Hong_Kong', 'yyyy-MM-dd');\n        else if (h === 'time') v = Utilities.formatDate(v, 'Asia/Hong_Kong', 'HH:mm');\n        else v = v.toISOString();\n      }\n      obj[h] = v;\n    });\n    rows.push(obj);\n  }\n  return rows;\n}\n\nfunction doGet(e) {\n  try {\n    const p = (e && e.parameter) || {};\n    if (!checkToken_(p.token)) return jsonOut_({ ok: false, error: 'Unauthorized' });\n    const logs = readTable_(getSheet_('Logs', LOG_HEADERS));\n    const menus = readTable_(getSheet_('Menus', MENU_HEADERS));\n    const recipes = readTable_(getSheet_('Recipes', RECIPE_HEADERS));\n    return jsonOut_({\n      ok: true,\n      spreadsheetId: SPREADSHEET_ID,\n      count: { logs: logs.length, menus: menus.length, recipes: recipes.length },\n      logs: logs,\n      menus: menus,\n      recipes: recipes,\n      updatedAt: new Date().toISOString()\n    });\n  } catch (err) {\n    return jsonOut_({ ok: false, error: String(err) });\n  }\n}\n\nfunction replaceDateRows_(sh, targetDate, newRows) {\n  const lastRow = sh.getLastRow();\n  const kept = [];\n  if (lastRow >= 2) {\n    const vals = sh.getRange(2, 1, lastRow - 1, LOG_HEADERS.length).getValues();\n    vals.forEach(r => {\n      let d = r[0];\n      if (d instanceof Date) d = Utilities.formatDate(d, 'Asia/Hong_Kong', 'yyyy-MM-dd');\n      if (String(d).trim() !== targetDate) kept.push(r);\n    });\n  }\n  const merged = kept.concat(newRows);\n  if (lastRow >= 2) sh.getRange(2, 1, lastRow - 1, LOG_HEADERS.length).clearContent();\n  if (merged.length > 0) {\n    sh.getRange(2, 1, merged.length, LOG_HEADERS.length).setValues(merged);\n  }\n}\n\nfunction doPost(e) {\n  try {\n    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';\n    const body = JSON.parse(raw);\n    if (!checkToken_(body.token)) return jsonOut_({ ok: false, error: 'Unauthorized' });\n    const action = body.action || '';\n    const nowIso = new Date().toISOString();\n\n    if (action === 'upsert_day') {\n      const date = String(body.date || '').trim();\n      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return jsonOut_({ ok: false, error: 'Invalid date' });\n      const sh = getSheet_('Logs', LOG_HEADERS);\n      const meals = Array.isArray(body.meals) ? body.meals : [];\n      const naps = body.naps || {};\n      const rows = meals.map((m, idx) => [\n        date,\n        String(m.time || ''),\n        Boolean(m.weewee),\n        Boolean(m.poopoo),\n        false,\n        false,\n        Number(m.milkMl) || 0,\n        String(m.notes || ''),\n        String(m.slot || ''),\n        String(m.food || ''),\n        String(m.portion || ''),\n        String(m.texture || ''),\n        String(m.mood || ''),\n        String(m.fruit || ''),\n        idx < 4 ? (Number(naps[idx]) || 0) : 0,\n        nowIso\n      ]);\n      replaceDateRows_(sh, date, rows);\n      return jsonOut_({ ok: true, action: action, date: date, savedRows: rows.length, updatedAt: nowIso });\n    }\n\n    if (action === 'upsert_menu') {\n      const date = String(body.date || '').trim();\n      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return jsonOut_({ ok: false, error: 'Invalid date' });\n      const sh = getSheet_('Menus', MENU_HEADERS);\n      const lastRow = sh.getLastRow();\n      const kept = [];\n      if (lastRow >= 2) {\n        sh.getRange(2, 1, lastRow - 1, MENU_HEADERS.length).getValues().forEach(r => {\n          let d = r[0];\n          if (d instanceof Date) d = Utilities.formatDate(d, 'Asia/Hong_Kong', 'yyyy-MM-dd');\n          if (String(d).trim() !== date) kept.push(r);\n        });\n      }\n      kept.push([date, String(body.lunch || ''), String(body.snack || ''), String(body.dinner || ''), nowIso]);\n      if (lastRow >= 2) sh.getRange(2, 1, lastRow - 1, MENU_HEADERS.length).clearContent();\n      sh.getRange(2, 1, kept.length, MENU_HEADERS.length).setValues(kept);\n      return jsonOut_({ ok: true, action: action, date: date, updatedAt: nowIso });\n    }\n\n    if (action === 'upsert_recipe' && body.recipe) {\n      const rec = body.recipe;\n      const sh = getSheet_('Recipes', RECIPE_HEADERS);\n      const lastRow = sh.getLastRow();\n      const kept = [];\n      if (lastRow >= 2) {\n        sh.getRange(2, 1, lastRow - 1, RECIPE_HEADERS.length).getValues().forEach(r => {\n          if (String(r[0]) !== String(rec.id)) kept.push(r);\n        });\n      }\n      kept.push([\n        String(rec.id || ''),\n        String((rec.title && rec.title.en) || ''),\n        String((rec.title && rec.title.zh) || ''),\n        String((rec.title && rec.title.tl) || ''),\n        String(rec.photo || 'congee'),\n        JSON.stringify(rec.ingredients || []),\n        JSON.stringify(rec.steps || []),\n        JSON.stringify(rec.tip || {}),\n        nowIso\n      ]);\n      if (lastRow >= 2) sh.getRange(2, 1, lastRow - 1, RECIPE_HEADERS.length).clearContent();\n      sh.getRange(2, 1, kept.length, RECIPE_HEADERS.length).setValues(kept);\n      return jsonOut_({ ok: true, action: action, id: rec.id, updatedAt: nowIso });\n    }\n\n    if (action === 'push_all') {\n      const dailyLogs = body.dailyLogs || {};\n      const allDates = Object.keys(dailyLogs).sort();\n      const shLogs = getSheet_('Logs', LOG_HEADERS);\n      const outLogs = [];\n      allDates.forEach(date => {\n        const log = dailyLogs[date] || {};\n        const meals = Array.isArray(log.meals) ? log.meals : [];\n        const naps = log.naps || {};\n        meals.forEach((m, idx) => {\n          if ((Number(m.milkMl) || 0) > 0 || m.weewee || m.poopoo || m.notes || m.food || (idx < 4 && Number(naps[idx]) > 0)) {\n            outLogs.push([\n              date, String(m.time || ''), Boolean(m.weewee), Boolean(m.poopoo), false, false,\n              Number(m.milkMl) || 0, String(m.notes || ''), String(m.slot || ''), String(m.food || ''),\n              String(m.portion || ''), String(m.texture || ''), String(m.mood || ''), String(m.fruit || ''),\n              idx < 4 ? (Number(naps[idx]) || 0) : 0, nowIso\n            ]);\n          }\n        });\n      });\n      const lastL = shLogs.getLastRow();\n      if (lastL >= 2) shLogs.getRange(2, 1, lastL - 1, LOG_HEADERS.length).clearContent();\n      if (outLogs.length > 0) shLogs.getRange(2, 1, outLogs.length, LOG_HEADERS.length).setValues(outLogs);\n\n      const dailyMenus = body.dailyMenus || {};\n      const menuDates = Object.keys(dailyMenus).sort();\n      if (menuDates.length > 0) {\n        const shM = getSheet_('Menus', MENU_HEADERS);\n        const lastM = shM.getLastRow();\n        if (lastM >= 2) shM.getRange(2, 1, lastM - 1, MENU_HEADERS.length).clearContent();\n        shM.getRange(2, 1, menuDates.length, MENU_HEADERS.length).setValues(\n          menuDates.map(d => [d, dailyMenus[d].lunch || '', dailyMenus[d].snack || '', dailyMenus[d].dinner || '', nowIso])\n        );\n      }\n      return jsonOut_({ ok: true, action: action, savedLogRows: outLogs.length, savedMenus: menuDates.length, updatedAt: nowIso });\n    }\n\n    return jsonOut_({ ok: false, error: 'Unknown action: ' + action });\n  } catch (err) {\n    return jsonOut_({ ok: false, error: String(err) });\n  }\n}\n";
+    const SHEET_EDIT_URL = 'https://docs.google.com/spreadsheets/d/1-NB6-r0Xn3vw8GVZvWs7gEBKBMcmwLvea5XxUBLAJcw/edit';
+
+    function getSheetCfg() {
+      if (!state.sheetSync) state.sheetSync = { url: '', token: '', lastSync: '' };
+      return state.sheetSync;
+    }
+
+    function isSheetConnected() {
+      const u = (getSheetCfg().url || '').trim();
+      return /^https:\/\/script\.google\.com\//.test(u);
+    }
+
+    async function sheetPost(payload, silent = true) {
+      const cfg = getSheetCfg();
+      if (!isSheetConnected()) return null;
+      try {
+        const res = await fetch(cfg.url.trim(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(Object.assign({ token: cfg.token || '' }, payload))
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          cfg.lastSync = new Date().toLocaleString('en-HK', { hour12: false });
+          saveState();
+          if (!silent) showToast('☁️ Synced to Google Sheet ✓');
+        } else if (!silent) {
+          showToast('Sheet error: ' + ((data && data.error) || 'unknown'));
+        }
+        return data;
+      } catch (err) {
+        if (!silent) showToast('Cloud sync failed (saved locally)');
+        return null;
+      }
+    }
+
+    function syncSheetDay(date, silent = true) {
+      if (!isSheetConnected()) return;
+      const log = getLog(date);
+      return sheetPost({ action: 'upsert_day', date, meals: log.meals, naps: log.naps || {} }, silent);
+    }
+
+    function syncSheetMenu(date, menuObj, silent = true) {
+      if (!isSheetConnected()) return;
+      return sheetPost({ action: 'upsert_menu', date, lunch: menuObj.lunch, snack: menuObj.snack, dinner: menuObj.dinner }, silent);
+    }
+
+    function syncSheetRecipe(recipe, silent = true) {
+      if (!isSheetConnected()) return;
+      return sheetPost({ action: 'upsert_recipe', recipe }, silent);
+    }
+
+    async function sheetPull(silent = false) {
+      const cfg = getSheetCfg();
+      if (!isSheetConnected()) return false;
+      try {
+        const sep = cfg.url.includes('?') ? '&' : '?';
+        const url = `${cfg.url.trim()}${sep}action=pull&token=${encodeURIComponent(cfg.token || '')}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!data || !data.ok) {
+          if (!silent) showToast('Pull failed: ' + ((data && data.error) || 'check URL/access'));
+          return false;
+        }
+        // Merge Logs grouped by date
+        if (Array.isArray(data.logs) && data.logs.length > 0) {
+          const byDate = {};
+          data.logs.forEach(r => {
+            const d = String(r.date || '').trim();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+            if (!byDate[d]) byDate[d] = [];
+            byDate[d].push(r);
+          });
+          Object.keys(byDate).forEach(d => {
+            const rows = byDate[d];
+            const hasRichSlots = rows.some(r => String(r.slot || '').trim() !== '');
+            if (hasRichSlots) {
+              const base = defaultDailyLog(d);
+              const naps = { 0: 0, 1: 0, 2: 0, 3: 0 };
+              rows.slice(0, base.meals.length).forEach((r, idx) => {
+                base.meals[idx] = Object.assign({}, base.meals[idx], {
+                  slot: r.slot || base.meals[idx].slot,
+                  time: String(r.time || base.meals[idx].time).slice(0, 5),
+                  milkMl: Number(r.milk_ml) || 0,
+                  weewee: r.wee === true || String(r.wee).toLowerCase() === 'true',
+                  poopoo: r.poo === true || String(r.poo).toLowerCase() === 'true',
+                  food: r.food || '',
+                  portion: r.portion || '',
+                  texture: r.texture || '',
+                  mood: r.mood || '',
+                  fruit: r.fruit || '',
+                  notes: r.notes || ''
+                });
+                if (idx < 4 && Number(r.nap_mins) > 0) naps[idx] = Number(r.nap_mins);
+              });
+              base.naps = naps;
+              state.dailyLogs[d] = base;
+            } else {
+              const csvLines = ['date,time,wee,poo,med,bath,milk_ml,notes'];
+              rows.forEach(r => {
+                csvLines.push([d, r.time || '', !!r.wee && String(r.wee).toLowerCase() !== 'false', !!r.poo && String(r.poo).toLowerCase() !== 'false', !!r.med && String(r.med).toLowerCase() !== 'false', !!r.bath && String(r.bath).toLowerCase() !== 'false', r.milk_ml || '', String(r.notes || '').replace(/,/g, ';')].join(','));
+              });
+              parseAndMergeCsvLogs(csvLines.join('\n'), true);
+            }
+          });
+        }
+        // Merge Menus
+        if (Array.isArray(data.menus)) {
+          state.dailyMenus = state.dailyMenus || {};
+          data.menus.forEach(m => {
+            const d = String(m.date || '').trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+              state.dailyMenus[d] = { lunch: m.lunch || 'm_spinach_pumpkin_tofu', snack: m.snack || 'f_papaya', dinner: m.dinner || 'm_pumpkin_carrot_tofu' };
+            }
+          });
+        }
+        // Merge Custom Recipes
+        if (Array.isArray(data.recipes) && data.recipes.length > 0) {
+          const existingIds = new Set((state.customRecipes || []).map(x => x.id));
+          data.recipes.forEach(r => {
+            if (!r.id || existingIds.has(r.id)) return;
+            try {
+              const rec = {
+                id: r.id,
+                photo: r.photo || 'congee',
+                photos: [r.photo || 'congee'],
+                cats: ['all', '7_8', '9_11'],
+                age: '8.5–11m',
+                time: '20 min',
+                isCustom: true,
+                title: { en: r.title_en || r.id, zh: r.title_zh || r.title_en || r.id, tl: r.title_tl || r.title_en || r.id },
+                tags: [{ en: 'Custom Recipe', zh: '自訂食譜', tl: 'Custom' }],
+                ingredients: JSON.parse(r.ingredients_json || '[]'),
+                steps: JSON.parse(r.steps_json || '[]'),
+                tip: JSON.parse(r.tip_json || '{}')
+              };
+              state.customRecipes = [rec, ...(state.customRecipes || [])];
+              state.customMenuOptions = [{ id: 'm_' + rec.id, photos: rec.photos, name: rec.title, note: rec.tip }, ...(state.customMenuOptions || [])];
+            } catch (e) {}
+          });
+        }
+        cfg.lastSync = new Date().toLocaleString('en-HK', { hour12: false });
+        saveState();
+        render();
+        if (!silent) showToast(`☁️ Pulled ${data.count ? data.count.logs : 0} rows from Google Sheet ✓`);
+        return true;
+      } catch (err) {
+        if (!silent) showToast('Could not reach Google Sheet (check URL)');
+        return false;
+      }
+    }
+
+    function updateSheetModalUI() {
+      const cfg = getSheetCfg();
+      const connected = isSheetConnected();
+      const btn = document.getElementById('btn-sheet-sync');
+      if (btn) {
+        btn.className = connected
+          ? 'w-8 h-8 rounded-full bg-[var(--secondary)] border border-[var(--secondary-foreground)]/35 flex items-center justify-center text-xs hover:opacity-90 active:scale-95 transition-all'
+          : 'w-8 h-8 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-xs hover:bg-[var(--content)] active:scale-95 transition-all';
+        btn.title = connected ? 'Google Sheet connected ✓' : 'Connect Google Sheet';
+      }
+      const modal = document.getElementById('sheet-sync-modal');
+      if (!modal) return;
+      modal.classList.toggle('hidden', !showSheetModal);
+      if (showSheetModal) {
+        const st = document.getElementById('sheet-sync-status');
+        if (st) st.textContent = connected
+          ? `✅ Connected${cfg.lastSync ? ` · Last sync: ${cfg.lastSync}` : ''}`
+          : 'All 928 historical CSV rows are already uploaded to your Sheet. Paste the Apps Script URL below to enable two-way live sync.';
+        const u = document.getElementById('sheet-sync-url'); if (u) u.value = cfg.url || '';
+        const tk = document.getElementById('sheet-sync-token'); if (tk) tk.value = cfg.token || '';
+      }
+    }
+
     function renderChrome() {
       document.getElementById('app-title').textContent = state.lang === 'all' ? "🌸 Elise To's Little Table · 寶寶小餐桌" : UI.title[state.lang];
       document.getElementById('app-subtitle').textContent = state.lang === 'all' ? '👶🏻 8.5–11 Months · HK FHS Guide · 繁 / EN / TL 💛' : UI.subtitle[state.lang];
       document.getElementById('brand-home').onclick = () => { state.activeTab = 'today'; saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      updateSheetModalUI();
+      const btnSheet = document.getElementById('btn-sheet-sync');
+      if (btnSheet) btnSheet.onclick = () => { showSheetModal = true; updateSheetModalUI(); };
+      const btnCloseSheet = document.getElementById('btn-close-sheet-modal');
+      if (btnCloseSheet) btnCloseSheet.onclick = () => { showSheetModal = false; updateSheetModalUI(); };
+      const btnCopyGas = document.getElementById('btn-copy-gas-code');
+      if (btnCopyGas) btnCopyGas.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(GAS_CODE_TEMPLATE);
+          showToast('Copied Apps Script code ✓ Paste in Sheet → Extensions → Apps Script');
+        } catch (e) {
+          showToast('Copy failed — open google-apps-script.gs in repo');
+        }
+      };
+      const btnSavePull = document.getElementById('btn-sheet-save-pull');
+      if (btnSavePull) btnSavePull.onclick = async () => {
+        const u = (document.getElementById('sheet-sync-url')?.value || '').trim();
+        const tk = (document.getElementById('sheet-sync-token')?.value || '').trim();
+        if (!u) { showToast('Please paste your .../exec Web App URL'); return; }
+        state.sheetSync = Object.assign(getSheetCfg(), { url: u, token: tk });
+        saveState();
+        const ok = await sheetPull(false);
+        if (ok) { showSheetModal = false; updateSheetModalUI(); }
+      };
+      const btnPushAll = document.getElementById('btn-sheet-push-all');
+      if (btnPushAll) btnPushAll.onclick = async () => {
+        const u = (document.getElementById('sheet-sync-url')?.value || '').trim();
+        const tk = (document.getElementById('sheet-sync-token')?.value || '').trim();
+        if (u) { state.sheetSync = Object.assign(getSheetCfg(), { url: u, token: tk }); saveState(); }
+        if (!isSheetConnected()) { showToast('Paste your .../exec URL first'); return; }
+        showToast('Uploading local logs to Google Sheet…');
+        const res = await sheetPost({ action: 'push_all', dailyLogs: state.dailyLogs, dailyMenus: state.dailyMenus }, false);
+        if (res && res.ok) { updateSheetModalUI(); }
+      };
       const btnRefresh = document.getElementById('btn-app-refresh');
-      if (btnRefresh) btnRefresh.onclick = () => {
+      if (btnRefresh) btnRefresh.onclick = async () => {
+        if (isSheetConnected()) {
+          showToast('Syncing with Google Sheet… ☁️');
+          await sheetPull(false);
+          return;
+        }
         showToast('Refreshing… ↻');
         if (typeof caches !== 'undefined' && caches.keys) {
           caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))).finally(() => window.location.reload());
@@ -3318,6 +3581,7 @@
         if (log.meals[3] && dOpt) log.meals[3].food = dOpt.name.en;
         menuDraft = null;
         saveState(); render();
+        if (isSheetConnected()) syncSheetMenu(mDate, state.dailyMenus[mDate], false);
         showToast(`Confirmed ${mDate} menu & updated Shopping List ✓`);
       };
       document.querySelectorAll('.menu-swap').forEach(sel => sel.onchange = () => {
@@ -3334,7 +3598,8 @@
         const inp = document.getElementById('custom-recipe-input');
         const val = inp ? inp.value.trim() : '';
         if (!val) { showToast('請先輸入想食嘅食材或菜式'); return; }
-        generateCustomRecipe(val);
+        const newRec = generateCustomRecipe(val);
+        if (newRec && isSheetConnected()) syncSheetRecipe(newRec, true);
         render();
         showToast('已生成專屬食譜 ✓ Generated Recipe!');
       };
@@ -3418,7 +3683,12 @@
         if (pv) pv.textContent = String(totalPoo);
         btn.textContent = '✓ Saved';
         setTimeout(() => { btn.textContent = `💾 ${tShort({ en: 'Save', zh: '儲存', tl: 'Save' })}`; }, 1100);
-        showToast(`Saved ${meal.time || 'meal'} log ✓`);
+        if (isSheetConnected()) {
+          showToast(`Saved ${meal.time || 'meal'} & syncing ☁️…`);
+          syncSheetDay(state.selectedDate, false);
+        } else {
+          showToast(`Saved ${meal.time || 'meal'} log ✓`);
+        }
       });
       document.querySelectorAll('.meal-inp').forEach(el => {
         const ev = el.tagName==='SELECT'||el.type==='time' ? 'change' : 'input';
@@ -3644,6 +3914,7 @@
       parseAndMergeCsvLogs(SEED_CSV, false);
     }
     render();
+    if (isSheetConnected()) sheetPull(true);
   </script>
 </body>
 </html>
