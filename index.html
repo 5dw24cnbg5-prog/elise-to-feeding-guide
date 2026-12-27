@@ -243,6 +243,95 @@
       return state.dailyLogs[d];
     }
 
+    const SEED_CSV = `date,time,wee,poo,med,bath,milk_ml,notes
+2026-11-30,07:50 am,true,false,false,false,180,
+2026-11-30,11:30 am,true,false,false,false,160,
+2026-11-30,02:30 pm,true,true,false,false,180,
+2026-11-30,06:00 pm,true,false,false,true,180,
+2026-11-30,09:50 pm,true,false,true,false,120,
+2026-12-01,08:00 am,true,false,false,false,180,
+2026-12-01,11:00 am,true,false,false,false,170,
+2026-12-01,02:00 pm,true,false,false,false,180,
+2026-12-01,06:15 pm,true,false,false,false,180,
+2026-12-01,09:30 pm,true,false,false,true,100,
+2026-12-02,08:35 am,true,false,false,false,180,
+2026-12-02,11:30 am,true,false,false,false,180,
+2026-12-02,02:30 pm,true,false,false,false,160,
+2026-12-02,06:30 pm,true,false,false,false,150,
+2026-12-02,09:30 pm,true,false,true,false,120,
+2026-12-03,08:00 am,true,false,false,false,180,
+2026-12-03,11:00 am,true,true,false,false,180,
+2026-12-03,02:30 pm,true,true,false,false,150,
+2026-12-03,06:00 pm,true,true,false,false,180,
+2026-12-03,09:50 pm,true,false,false,false,120,
+2026-12-04,07:50 am,true,false,false,false,180,
+2026-12-04,11:00 am,true,true,false,false,180,small poo
+2026-12-04,02:30 pm,true,false,false,false,170,
+2026-12-04,06:30 pm,true,false,false,true,160,
+2026-12-04,09:45 pm,true,true,true,false,120,
+2026-12-05,08:50 am,true,false,false,false,180,
+2026-12-05,11:50 am,true,false,false,false,180,
+2026-12-05,06:15 pm,true,false,false,false,100,
+2026-12-05,09:30 pm,true,false,false,true,120,
+2026-12-06,08:30 am,true,false,false,false,180,
+2026-12-06,11:30 am,true,false,false`;
+
+    function parse24Time(str) {
+      const m = String(str || '').trim().match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/i);
+      if (!m) return { hhmm: '08:00', mins: 480 };
+      let h = Number(m[1]), min = Number(m[2]);
+      const ap = (m[3] || '').toLowerCase();
+      if (ap === 'pm' && h < 12) h += 12;
+      if (ap === 'am' && h === 12) h = 0;
+      return { hhmm: `${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}`, mins: h * 60 + min };
+    }
+
+    function parseAndMergeCsvLogs(csvText, overwrite = false) {
+      const lines = String(csvText || '').trim().split(/\r?\n/).filter(Boolean);
+      const byDate = {};
+      lines.forEach(line => {
+        const cols = line.split(',');
+        const date = (cols[0] || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+        const t = parse24Time(cols[1]);
+        const wee = String(cols[2] || '').trim().toLowerCase() === 'true';
+        const poo = String(cols[3] || '').trim().toLowerCase() === 'true';
+        const med = String(cols[4] || '').trim().toLowerCase() === 'true';
+        const bath = String(cols[5] || '').trim().toLowerCase() === 'true';
+        const milkMl = Number(cols[6] || 0) || 0;
+        const rawNote = cols.slice(7).join(',').trim();
+        const extra = [med ? '💊 Med' : '', bath ? '🛁 Bath' : '', rawNote].filter(Boolean).join(' · ');
+        const slotIdx = t.mins < 600 ? 0 : t.mins < 810 ? 1 : t.mins < 1020 ? 2 : t.mins < 1200 ? 3 : 4;
+        if (!byDate[date]) byDate[date] = {};
+        byDate[date][slotIdx] = { time: t.hhmm, wee, poo, milkMl, notes: extra };
+      });
+      let importedDates = 0;
+      Object.keys(byDate).forEach(date => {
+        if (!overwrite && state.dailyLogs[date]) return;
+        const base = defaultDailyLog(date);
+        base.meals.forEach((m, idx) => {
+          const row = byDate[date][idx];
+          if (row) {
+            m.time = row.time;
+            m.weewee = row.wee;
+            m.poopoo = row.poo;
+            m.milkMl = row.milkMl;
+            m.notes = row.notes;
+          } else {
+            m.milkMl = 0;
+            m.weewee = false;
+            m.poopoo = false;
+          }
+        });
+        state.dailyLogs[date] = base;
+        importedDates++;
+      });
+      if (importedDates > 0) saveState();
+      return importedDates;
+    }
+
+    parseAndMergeCsvLogs(SEED_CSV, false);
+
     let toastTimer;
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -1517,6 +1606,21 @@
               </div>
             `}
           </section>
+
+          <!-- Collapsible CSV Import -->
+          <details class="no-print bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5">
+            <summary class="flex items-center justify-between text-xs font-semibold">
+              <span>📥 ${tShort({ en: 'Import / Paste More CSV Logs (date,time,wee,poo,med,bath,milk_ml,notes)', zh: '匯入／貼上更多 CSV 紀錄', tl: 'Mag-import ng CSV Log' })}</span>
+              <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="pt-3 space-y-2.5 text-xs">
+              <textarea id="csv-import-box" rows="4" class="w-full p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] font-mono text-xs" placeholder="2026-12-06,11:30 am,true,false,false,false,180,"></textarea>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[var(--muted-foreground)]">${tShort({ en: 'Existing dates will be updated with pasted rows.', zh: '貼上後會更新對應日期的奶量及換片紀錄。', tl: 'Ia-update ang mga petsa mula sa CSV.' })}</span>
+                <button id="btn-import-csv" class="px-4 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90">Import CSV</button>
+              </div>
+            </div>
+          </details>
         </div>
       `;
     }
@@ -1925,6 +2029,13 @@
       };
       const btnPrint = document.getElementById('btn-print');
       if (btnPrint) btnPrint.onclick = () => window.print();
+      const btnCsv = document.getElementById('btn-import-csv');
+      if (btnCsv) btnCsv.onclick = () => {
+        const box = document.getElementById('csv-import-box');
+        const n = parseAndMergeCsvLogs(box ? box.value : '', true);
+        if (n > 0) { render(); showToast(`Imported ${n} day(s) ✓`); }
+        else showToast('No valid YYYY-MM-DD rows found');
+      };
     }
 
     function render() {
