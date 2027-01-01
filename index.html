@@ -230,7 +230,27 @@
     // STATE & LOCAL STORAGE
     // =========================================================
     const STORAGE_KEY = 'hk_baby_feeding_v2';
-    const TODAY = new Date().toISOString().slice(0, 10);
+    function getHKToday() {
+      try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      } catch (e) {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+    }
+    let TODAY = getHKToday();
+    function addDaysIso(iso, days) {
+      const d = new Date(iso + 'T00:00:00');
+      d.setDate(d.getDate() + days);
+      const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+    function shortDateLabel(iso) {
+      const d = new Date(iso + 'T00:00:00');
+      const wk = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()];
+      const mo = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
+      return `${wk} ${mo} ${d.getDate()}`;
+    }
 
     function defaultDailyLog(date) {
       const dm = typeof getMenuForDate === 'function' ? getMenuForDate(date || TODAY) : { lunch: 'm_spinach_pumpkin_tofu', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' };
@@ -264,6 +284,7 @@
         const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('hk_baby_feeding_v1');
         if (raw) {
           const p = JSON.parse(raw);
+          const isNewDay = p.lastOpenDate !== TODAY;
           return {
             lang: p.lang || 'all',
             activeTab: normalizeTab(p.activeTab || 'today'),
@@ -272,11 +293,12 @@
             recipeServings: p.recipeServings || 1,
             builderStage: p.builderStage || '8.5m',
             builderProtein: p.builderProtein || 'tofu',
-            selectedDate: p.selectedDate || TODAY,
-            menuDate: p.menuDate || TODAY,
+            lastOpenDate: TODAY,
+            selectedDate: isNewDay ? TODAY : (p.selectedDate || TODAY),
+            menuDate: isNewDay ? TODAY : (p.menuDate || TODAY),
             summaryRange: p.summaryRange || 'weekly',
-            summaryMonth: p.summaryMonth || TODAY.slice(0, 7),
-            summaryAnchor: p.summaryAnchor || TODAY,
+            summaryMonth: isNewDay ? TODAY.slice(0, 7) : (p.summaryMonth || TODAY.slice(0, 7)),
+            summaryAnchor: isNewDay ? TODAY : (p.summaryAnchor || TODAY),
             dailyMenus: p.dailyMenus || {},
             shopWindow: p.shopWindow || 'd1_3',
             shopChecks: p.shopChecks || {},
@@ -293,7 +315,7 @@
       return {
         lang: 'all', activeTab: 'today', scheduleMode: 'transition',
         recipeFilter: 'all', recipeServings: 1, builderStage: '8.5m',
-        builderProtein: 'tofu', selectedDate: TODAY,
+        builderProtein: 'tofu', lastOpenDate: TODAY, selectedDate: TODAY,
         menuDate: TODAY, summaryRange: 'weekly', summaryMonth: TODAY.slice(0, 7), summaryAnchor: TODAY, dailyMenus: {}, shopWindow: 'd1_3', shopChecks: {},
         introTracker: {}, dailyLogs: {}, replaceChecks: {}, customRecipes: [], customMenuOptions: [],
         sheetSync: { url: '', token: '', lastSync: '' }, seedVersion: 1
@@ -1449,6 +1471,18 @@
       { id: 'm_chicken_spinach_pumpkin', photos: ['chicken_top', 'spinach', 'pumpkin'],
         name: { en: '[Started Dec 27] Chicken Fillet + Organic Spinach + Organic Pumpkin Congee', zh: '[12月27日已開始] 雞柳碎 ＋ 有機菠菜 ＋ 有機南瓜粥', tl: '[Sinimulan Dec 27] Manok Fillet + Organic Spinach + Kalabasa Lugaw' },
         note: { en: '1st meat started Dec 27! Use skinless chicken fillet/breast/thigh, mince finely with splash of water.', zh: '12月27日已開始試第一種肉！選去皮雞柳／雞胸／雞脾肉剁幼拌水落滾粥煮全熟。', tl: 'Sinimulan Dec 27! Giniling na manok fillet sa lugaw.' }
+      },
+      { id: 'm_pumpkin_chicken_millet', photos: ['pumpkin', 'chicken_top', 'congee'],
+        name: { en: 'Organic Pumpkin + Chicken + Millet Congee (No Salt/Sugar)', zh: '南瓜雞肉小米粥（無鹽無糖 · 護眼易消化）', tl: 'Organic Kalabasa + Manok + Millet Lugaw' },
+        note: { en: '25g millet + 15g rice + 40g organic pumpkin + 25g chicken fillet/breast + ½ tsp oil.', zh: '小米25g＋白米15g＋有機南瓜40g＋去皮雞柳/雞胸25g（已開試雞肉可食）＋半茶匙油。', tl: '25g millet + 15g bigas + 40g kalabasa + 25g manok + mantika.' }
+      },
+      { id: 'm_corn_pork', photos: ['corn', 'pork', 'congee'],
+        name: { en: 'Organic Sweet Corn (Strained) + Lean Pork Congee', zh: '粟米豬肉粥（膳食纖維 · 促排便）', tl: 'Organic Mais (Sinala) + Payat na Baboy Lugaw' },
+        note: { en: '30g rice + 30g organic corn (strain skins!) + 25g pork tenderloin/lean butt + ½ tsp oil.', zh: '白米30g＋有機粟米30g(過篩去衣!)＋豬柳/梅頭瘦肉25g拌水防結塊＋半茶匙油。', tl: '30g bigas + 30g mais (salain!) + 25g baboy + mantika.' }
+      },
+      { id: 'm_carrot_beef', photos: ['carrot', 'beef', 'congee'],
+        name: { en: 'Organic Carrot + Beef Tenderloin Congee (High Iron)', zh: '紅蘿蔔牛肉粥（補鐵 · 增強抵抗力）', tl: 'Organic Carrots + Beef Tenderloin Lugaw (High Iron)' },
+        note: { en: '30g rice + 30g organic carrot + 25g beef tenderloin/hanger minced extra fine + ½ tsp oil.', zh: '白米30g＋有機紅蘿蔔30g＋牛柳/封門柳25g剁成細泥＋半茶匙油。', tl: '30g bigas + 30g carrots + 25g beef tenderloin + mantika.' }
       }
     ];
 
@@ -1461,33 +1495,56 @@
       { id: 'f_banana', photos: ['papaya'], name: { en: 'Ripe Banana / Avocado Mash', zh: '熟香蕉／牛油果蓉', tl: 'Hinog na Saging / Avocado' } }
     ];
 
-    // 14-Day Plan in 2-Day Batch Blocks (2 meals per 2 days — easy for helper batch prep!)
-    const TWO_WEEK_PLAN = [
-      { day: 1,  block: 'D1–2',  date: '2026-12-27', label: 'Sun Dec 27', lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' },
-      { day: 2,  block: 'D1–2',  date: '2026-12-28', label: 'Mon Dec 28', lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_pear',   dinner: 'm_pumpkin_carrot_tofu' },
-      { day: 3,  block: 'D3–4',  date: '2026-12-29', label: 'Tue Dec 29', lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_pear',   dinner: 'm_eggplant_spinach_tofu' },
-      { day: 4,  block: 'D3–4',  date: '2026-12-30', label: 'Wed Dec 30', lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_dragon', dinner: 'm_eggplant_spinach_tofu' },
-      { day: 5,  block: 'D5–6',  date: '2026-12-31', label: 'Thu Dec 31', lunch: 'm_corn_carrot_tofu',      snack: 'f_prune',  dinner: 'm_spinach_carrot_tofu' },
-      { day: 6,  block: 'D5–6',  date: '2027-01-01', label: 'Fri Jan 1',  lunch: 'm_corn_carrot_tofu',      snack: 'f_kiwi',   dinner: 'm_spinach_carrot_tofu' },
-      { day: 7,  block: 'D7–8',  date: '2027-01-02', label: 'Sat Jan 2',  lunch: 'm_eggplant_pumpkin_tofu', snack: 'f_papaya', dinner: 'm_oatmeal_carrot_tofu' },
-      { day: 8,  block: 'D7–8',  date: '2027-01-03', label: 'Sun Jan 3',  lunch: 'm_eggplant_pumpkin_tofu', snack: 'f_pear',   dinner: 'm_oatmeal_carrot_tofu' },
-      { day: 9,  block: 'D9–10', date: '2027-01-04', label: 'Mon Jan 4',  lunch: 'm_corn_spinach_tofu',     snack: 'f_dragon', dinner: 'm_pumpkin_carrot_tofu' },
-      { day: 10, block: 'D9–10', date: '2027-01-05', label: 'Tue Jan 5',  lunch: 'm_corn_spinach_tofu',     snack: 'f_prune',  dinner: 'm_pumpkin_carrot_tofu' },
-      { day: 11, block: 'D11–12',date: '2027-01-06', label: 'Wed Jan 6',  lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_kiwi',   dinner: 'm_eggplant_spinach_tofu' },
-      { day: 12, block: 'D11–12',date: '2027-01-07', label: 'Thu Jan 7',  lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_pear',   dinner: 'm_eggplant_spinach_tofu' },
-      { day: 13, block: 'D13–14',date: '2027-01-08', label: 'Fri Jan 8',  lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_papaya', dinner: 'm_corn_carrot_tofu' },
-      { day: 14, block: 'D13–14',date: '2027-01-09', label: 'Sat Jan 9',  lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_dragon', dinner: 'm_corn_carrot_tofu' },
-      { day: 15, block: '9.0m+', date: '2027-01-10', label: 'Sun Jan 10 (9m!)', lunch: 'm_chicken_spinach_pumpkin', snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' }
+    // 14-Day Plan in 2-Day Batch Blocks (auto-rolls daily from TODAY!)
+    const MENU_CYCLE = [
+      { block: 'D1–2',   lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_papaya', dinner: 'm_pumpkin_carrot_tofu' },
+      { block: 'D1–2',   lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_pear',   dinner: 'm_pumpkin_carrot_tofu' },
+      { block: 'D3–4',   lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_pear',   dinner: 'm_eggplant_spinach_tofu' },
+      { block: 'D3–4',   lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_dragon', dinner: 'm_eggplant_spinach_tofu' },
+      { block: 'D5–6',   lunch: 'm_corn_carrot_tofu',      snack: 'f_prune',  dinner: 'm_spinach_carrot_tofu' },
+      { block: 'D5–6',   lunch: 'm_corn_carrot_tofu',      snack: 'f_kiwi',   dinner: 'm_spinach_carrot_tofu' },
+      { block: 'D7–8',   lunch: 'm_eggplant_pumpkin_tofu', snack: 'f_papaya', dinner: 'm_oatmeal_carrot_tofu' },
+      { block: 'D7–8',   lunch: 'm_eggplant_pumpkin_tofu', snack: 'f_pear',   dinner: 'm_oatmeal_carrot_tofu' },
+      { block: 'D9–10',  lunch: 'm_corn_spinach_tofu',     snack: 'f_dragon', dinner: 'm_pumpkin_carrot_tofu' },
+      { block: 'D9–10',  lunch: 'm_corn_spinach_tofu',     snack: 'f_prune',  dinner: 'm_pumpkin_carrot_tofu' },
+      { block: 'D11–12', lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_kiwi',   dinner: 'm_eggplant_spinach_tofu' },
+      { block: 'D11–12', lunch: 'm_spinach_pumpkin_tofu',  snack: 'f_pear',   dinner: 'm_eggplant_spinach_tofu' },
+      { block: 'D13–14', lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_papaya', dinner: 'm_corn_carrot_tofu' },
+      { block: 'D13–14', lunch: 'm_oatmeal_pumpkin_tofu',  snack: 'f_dragon', dinner: 'm_corn_carrot_tofu' }
     ];
+
+    function getDefaultCycleEntry(date) {
+      const diff = Math.round((new Date(date + 'T00:00:00') - new Date('2026-12-27T00:00:00')) / 86400000);
+      const idx = ((diff % MENU_CYCLE.length) + MENU_CYCLE.length) % MENU_CYCLE.length;
+      const base = MENU_CYCLE[idx] || MENU_CYCLE[0];
+      if (date >= '2027-01-10' && idx % 2 === 0) {
+        return { block: '9.0m+', lunch: 'm_pumpkin_chicken_millet', snack: base.snack, dinner: base.dinner };
+      }
+      return base;
+    }
+
+    function getTwoWeekPlan() {
+      const plan = [];
+      for (let i = 0; i < 14; i++) {
+        const d = addDaysIso(TODAY, i);
+        const c = getDefaultCycleEntry(d);
+        plan.push({
+          day: i + 1,
+          block: c.block,
+          date: d,
+          label: shortDateLabel(d),
+          lunch: c.lunch,
+          snack: c.snack,
+          dinner: c.dinner
+        });
+      }
+      return plan;
+    }
 
     function getMenuForDate(date) {
       if (state.dailyMenus && state.dailyMenus[date]) return state.dailyMenus[date];
-      const exact = TWO_WEEK_PLAN.find(p => p.date === date);
-      if (exact) return { lunch: exact.lunch, snack: exact.snack, dinner: exact.dinner };
-      // Deterministic rotation for any other date
-      const idx = Math.abs(Math.floor((new Date(date + 'T00:00:00') - new Date('2026-12-27T00:00:00')) / 86400000)) % TWO_WEEK_PLAN.length;
-      const p = TWO_WEEK_PLAN[idx] || TWO_WEEK_PLAN[0];
-      return { lunch: p.lunch, snack: p.snack, dinner: p.dinner };
+      const c = getDefaultCycleEntry(date || TODAY);
+      return { lunch: c.lunch, snack: c.snack, dinner: c.dinner };
     }
 
     function getAllMenuOptions() {
@@ -1510,13 +1567,14 @@
       papaya:     { photo: 'papaya',     name: { en: 'Ripe Fruit Snack (木瓜/啤梨/火龍果/奇異果)', zh: '暢便水果 (木瓜／啤梨／火龍果等)', tl: 'Prutas (Papaya / Peras / Dragon Fruit)' }, unit: { en: 'portion(s)', zh: '份', tl: 'parte' }, note: { en: '3 days: Serve after afternoon milk to soften stools & boost iron!', zh: '3日份：下午飲奶後食用，軟便兼助吸收鐵質！', tl: 'Pagkatapos ng gatas sa hapon!' } }
     };
 
-    const SHOPPING_WINDOW_DATES = {
-      d1_3: ['2026-12-27', '2026-12-28', '2026-12-29'],
-      d4_6: ['2026-12-30', '2026-12-31', '2027-01-01']
-    };
+    function getShoppingWindowDates(shopWinKey) {
+      if (shopWinKey === 'd1_3') return [addDaysIso(TODAY, 0), addDaysIso(TODAY, 1), addDaysIso(TODAY, 2)];
+      if (shopWinKey === 'd4_6') return [addDaysIso(TODAY, 3), addDaysIso(TODAY, 4), addDaysIso(TODAY, 5)];
+      return null;
+    }
 
     function getDynamicShoppingItems(shopWinKey) {
-      const dates = SHOPPING_WINDOW_DATES[shopWinKey];
+      const dates = getShoppingWindowDates(shopWinKey);
       if (!dates) return (SHOPPING_WINDOWS[shopWinKey] || SHOPPING_WINDOWS.d1_3).items;
       const counts = {};
       const fruitLabels = [];
@@ -2114,6 +2172,57 @@
           { en: 'Simmer strained corn puree, carrot, tofu & oil in congee 2 min.', zh: '拌入滾粥及油煮2分鐘即成。', tl: 'Pakuluan sa lugaw at mantika nang 2 min.' }
         ],
         tip: { en: 'HK FHS safety: Never serve whole corn kernels under 1 yr — always strain skins out!', zh: '⚠️ 衞生署安全提醒：1歲以下切勿食原粒粟米，過篩去衣就最安全！', tl: '⚠️ HK FHS: Huwag magbigay ng buong butil ng mais — palaging salain!' }
+      },
+      {
+        id: 'r18', photo: ['pumpkin', 'chicken_top', 'congee'], cats: ['intro', '7_8', 'poop'], age: '7–8.5m+ · Started!', time: '25 min',
+        title: { en: 'Organic Pumpkin, Chicken & Millet Congee (No Salt/Sugar)', zh: '南瓜雞肉小米粥 (無鹽無糖 · 護眼易消化)', tl: 'Organic Kalabasa, Manok at Millet Lugaw' },
+        tags: [{ en: 'Eye & Gut Health', zh: '護眼易消化', tl: 'Madaling Tunawin' }, { en: '1st Meat Ready', zh: '雞肉已開試', tl: 'Unang Karne' }],
+        ingredients: [
+          { en: 'Millet 25 g + White rice 15 g + Water 350 ml', zh: '小米 25克 ＋ 白米 15克 ＋ 水 350毫升', tl: 'Millet 25 g + Bigas 15 g + Tubig 350 ml', scale: true },
+          { en: 'Organic pumpkin 40 g (steamed & mashed)', zh: '有機南瓜 40克（蒸熟壓泥）', tl: 'Organic kalabasa 40 g (steamed at dinurog)', scale: true },
+          { en: 'Skinless chicken fillet / breast 25 g (steamed & finely minced)', zh: '去皮雞柳／雞胸肉 25克（蒸熟剁碎）', tl: 'Manok fillet / breast 25 g (steamed at giniling)', scale: true },
+          { en: '½ tsp plant oil (HK FHS healthy fat)', zh: '½茶匙植物油（衞生署建議）', tl: '½ tsp mantika', scale: true }
+        ],
+        steps: [
+          { en: 'Wash millet and white rice, add 350 ml water and simmer into a soft congee base.', zh: '小米及白米洗淨，加350毫升水煮成軟綿白粥底。', tl: 'Hugasan ang millet at bigas, pakuluan sa 350 ml tubig hanggang malambot.' },
+          { en: 'Steam organic pumpkin until soft and mash; steam chicken fillet/breast and mince finely.', zh: '有機南瓜蒸熟壓泥；雞肉蒸熟剁幼碎（可拌少許凍水防結塊）。', tl: 'I-steam at durugin ang kalabasa; i-steam at gilingin ang manok.' },
+          { en: 'Pour pumpkin mash, minced chicken & ½ tsp oil into boiling congee; stir on low heat 3–5 min.', zh: '粥煮滾後倒入南瓜泥、雞肉碎及半茶匙油，小火攪拌再煮3–5分鐘即成。', tl: 'Ihalo sa kumukulong lugaw at lutuin ng 3–5 min.' }
+        ],
+        tip: { en: 'Great right now since Elise started chicken fillet on Dec 27! Millet + pumpkin makes it extra gentle on the tummy.', zh: 'Elise 12月27日已開始試雞柳，呢款小米南瓜雞肉粥特別易消化又護眼！', tl: 'Napaka-gentle sa tiyan at maganda sa mata!' }
+      },
+      {
+        id: 'r19', photo: ['corn', 'pork', 'congee'], cats: ['intro', 'poop', '7_8', '9_11'], age: '8.5m+ · 2nd Meat', time: '25 min',
+        title: { en: 'Organic Sweet Corn (Strained) & Lean Pork Congee', zh: '粟米豬肉粥 (膳食纖維 · 促排便)', tl: 'Organic Mais (Sinala) at Payat na Baboy Lugaw' },
+        tags: [{ en: '💩 Poopoo Fiber', zh: '💩 膳食纖維促排便', tl: '💩 Pampadumi' }, { en: '2nd Meat', zh: '第2樣肉', tl: 'Ika-2 Karne' }],
+        ingredients: [
+          { en: 'White rice 30 g + Water 350 ml', zh: '白米 30克 ＋ 水 350毫升', tl: 'Bigas 30 g + Tubig 350 ml', scale: true },
+          { en: 'Organic sweet corn kernels 30 g (steamed & STRAINED)', zh: '有機甜粟米粒 30克（蒸熟去衣壓蓉過篩）', tl: 'Organic mais 30 g (steamed at sinala)', scale: true },
+          { en: 'Lean pork (tenderloin / lean butt) 25 g (minced + splash cold water)', zh: '瘦豬肉（豬柳／梅頭瘦肉）25克（剁成泥拌少許凍水防結塊）', tl: 'Payat na baboy 25 g (giniling + konting tubig)', scale: true },
+          { en: '½ tsp plant oil', zh: '½茶匙植物油', tl: '½ tsp mantika', scale: true }
+        ],
+        steps: [
+          { en: 'Cook white rice with 350 ml water into thick congee.', zh: '白米加350毫升水煮成白粥底。', tl: 'Lutuin ang bigas sa 350 ml tubig hanggang maging lugaw.' },
+          { en: 'Steam organic corn, press through a fine sieve to remove skins (HK FHS safety!). Mince lean pork & mix with a splash of cold water.', zh: '有機粟米蒸熟後壓蓉過篩去衣（免哽噎）；瘦豬肉剁幼拌少許凍水防結塊。', tl: 'I-steam at SALAIN ang mais; gilingin ang baboy at haluan ng tubig.' },
+          { en: 'Stir corn puree, pork & ½ tsp oil into boiling congee on low heat until pork is thoroughly cooked.', zh: '加入粟米蓉、豬肉泥及半茶匙油，小火攪拌煮至完全熟透即成。', tl: 'Ihalo sa lugaw at lutuin hanggang lutong-luto ang baboy.' }
+        ],
+        tip: { en: 'Use Pork Tenderloin (豬柳) or Lean Pork Butt (梅頭瘦肉) — tender and sweet! Always strain corn skins under 1 yr.', zh: '選用豬柳或梅頭瘦肉最嫩滑！1歲以下粟米務必過篩隔衣。', tl: 'Gumamit ng pork tenderloin o kasim at palaging salain ang mais.' }
+      },
+      {
+        id: 'r20', photo: ['carrot', 'beef', 'congee'], cats: ['intro', 'iron', '9_11'], age: '8.5–9m+ · High Iron', time: '25 min',
+        title: { en: 'Organic Carrot & Beef Tenderloin Congee (High Iron)', zh: '紅蘿蔔牛肉粥 (補鐵 · 增強抵抗力)', tl: 'Organic Carrots at Beef Tenderloin Lugaw' },
+        tags: [{ en: 'High Iron + Zinc', zh: '補鐵增強抵抗力', tl: 'Mataas sa Iron' }, { en: '5th Meat', zh: '第5樣肉', tl: 'Ika-5 Karne' }],
+        ingredients: [
+          { en: 'White rice 30 g + Water 350 ml', zh: '白米 30克 ＋ 水 350毫升', tl: 'Bigas 30 g + Tubig 350 ml', scale: true },
+          { en: 'Organic carrot 30 g (peeled, diced, steamed & mashed)', zh: '有機紅蘿蔔 30克（去皮切小粒蒸熟壓泥）', tl: 'Organic carrots 30 g (steamed at dinurog)', scale: true },
+          { en: 'Beef tenderloin / hanger steak 25 g (minced extra finely)', zh: '牛柳／封門柳 25克（逆紋剁成細泥）', tl: 'Beef tenderloin / hanger 25 g (pinong giniling)', scale: true },
+          { en: '½ tsp plant oil', zh: '½茶匙植物油', tl: '½ tsp mantika', scale: true }
+        ],
+        steps: [
+          { en: 'Cook white rice with 350 ml water into soft congee.', zh: '白米加350毫升水煮成白粥底。', tl: 'Lutuin ang bigas sa 350 ml tubig.' },
+          { en: 'Peel and dice organic carrot, steam soft and mash. Mince beef tenderloin across the grain into a very fine paste (mix with a splash of cold water).', zh: '有機紅蘿蔔去皮切小粒蒸熟壓泥；牛柳逆紋剁成極幼細泥（可拌少許凍水）。', tl: 'I-steam at durugin ang carrots; gilingin nang pinong-pino ang baka.' },
+          { en: 'Stir carrot mash, beef paste & ½ tsp oil into boiling congee and cook thoroughly.', zh: '加入紅蘿蔔泥、牛肉泥及半茶匙油，攪拌煮至全熟即成。', tl: 'Ihalo sa kumukulong lugaw at lutuin nang maigi.' }
+        ],
+        tip: { en: 'Beef tenderloin (牛柳) or hanger steak (封門柳) is super tender & rich in iron. Follow with papaya/kiwi for Vitamin C!', zh: '選牛柳或封門柳最嫩滑、最高鐵！餐後配木瓜／奇異果助鐵質吸收。', tl: 'Pinakamalambot ang tenderloin o hanger steak! Sabayan ng papaya/kiwi.' }
       }
     ];
 
@@ -2512,7 +2621,8 @@
       const lunchM = getMenuObj(tm.lunch);
       const snackM = getFruitObj(tm.snack);
       const dinnerM = getMenuObj(tm.dinner);
-      const activePlan = TWO_WEEK_PLAN.find(p => p.date === mDate);
+      const twoWeekPlan = getTwoWeekPlan();
+      const activePlan = twoWeekPlan.find(p => p.date === mDate);
       const lastGenRecipe = state.lastGeneratedRecipeId ? (state.customRecipes || []).find(r => r.id === state.lastGeneratedRecipeId) : null;
 
       return `
@@ -2752,7 +2862,7 @@
             ` : ''}
 
             <div class="no-print flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-              ${TWO_WEEK_PLAN.map(p => {
+              ${twoWeekPlan.map(p => {
                 const isSel = p.date === mDate;
                 const isToday = p.date === TODAY;
                 return `<button data-menudate="${p.date}" class="menuday-btn px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-all ${
@@ -2910,9 +3020,12 @@
                 <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: '3-Day / 6-Meal Shopping List (Organic Veg)', zh: '3日／6餐買菜清單（有機蔬菜）', tl: 'Listahan ng Pamimili (3 Araw / 6 Kain)' })}</h2>
               </div>
               <div class="no-print flex flex-wrap gap-1 p-1 rounded-full bg-[var(--content)] border border-[var(--border)]">
-                ${Object.keys(SHOPPING_WINDOWS).map(wk => `
-                  <button data-shopwin="${wk}" class="shopwin-btn px-3 py-1 text-xs font-medium rounded-full transition-all ${state.shopWindow===wk?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">${tShort(SHOPPING_WINDOWS[wk].label)}</button>
-                `).join('')}
+                ${Object.keys(SHOPPING_WINDOWS).map(wk => {
+                  let lbl = tShort(SHOPPING_WINDOWS[wk].label);
+                  if (wk === 'd1_3') lbl = `${shortDateLabel(TODAY).slice(4)}–${shortDateLabel(addDaysIso(TODAY, 2)).slice(4)} · ${tShort({ en: '6 Meals (Today!)', zh: '6餐 (今日起)', tl: '6 Kain (Ngayon!)' })}`;
+                  else if (wk === 'd4_6') lbl = `${shortDateLabel(addDaysIso(TODAY, 3)).slice(4)}–${shortDateLabel(addDaysIso(TODAY, 5)).slice(4)} · ${tShort({ en: '6 Meals', zh: '6餐', tl: '6 Kain' })}`;
+                  return `<button data-shopwin="${wk}" class="shopwin-btn px-3 py-1 text-xs font-medium rounded-full transition-all ${state.shopWindow===wk?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">${lbl}</button>`;
+                }).join('')}
               </div>
             </div>
             <p class="text-xs text-[var(--muted-foreground)] p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)]">${t(shopWin.why)}</p>
@@ -3420,15 +3533,15 @@
     // TAB 4: VISUAL COOKBOOK RECIPES & PREP
     // =========================================================
     function renderRecipes() {
+      const allRecipes = [...(state.customRecipes || []), ...RECIPES];
       const filters = [
-        { id: 'all', label: { en: 'All (15)', zh: '全部 (15)', tl: 'Lahat (15)' } },
+        { id: 'all', label: { en: `All (${allRecipes.length})`, zh: `全部 (${allRecipes.length})`, tl: `Lahat (${allRecipes.length})` } },
         { id: 'poop', label: { en: '💩 Poopoo Helper', zh: '💩 暢便推介', tl: '💩 Pampadumi' } },
-        { id: 'intro', label: { en: 'Jan 10+ Meat & Fish', zh: '1月10日試肉魚', tl: 'Jan 10+ Karne/Isda' } },
+        { id: 'intro', label: { en: 'Meat & Fish (Started!)', zh: '試肉魚食譜 (已開雞)', tl: 'Karne/Isda' } },
         { id: '7_8', label: { en: '8.5m Smooth/Mash', zh: '現階段泥蓉', tl: '8.5m Dinurog' } },
         { id: '9_11', label: { en: '9–11m Textured', zh: '9–11個月有粒', tl: '9–11m May Buo' } },
         { id: 'iron', label: { en: 'High Iron', zh: '高鐵', tl: 'Iron' } }
       ];
-      const allRecipes = [...(state.customRecipes || []), ...RECIPES];
       const shown = allRecipes.filter(r => state.recipeFilter === 'all' || r.cats.includes(state.recipeFilter));
       const sv = state.recipeServings;
 
@@ -3437,7 +3550,7 @@
           <div class="flex flex-wrap items-end justify-between gap-4">
             <div>
               <div class="kicker text-[var(--primary)] font-semibold">${tShort({ en: 'Hong Kong FHS Cookbook', zh: '衞生署圖文食譜', tl: 'Aklat-Resipe ng HK FHS' })}</div>
-              <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: '15 Everyday Baby Recipes 🍲', zh: '15款寶寶日常食譜 🍲', tl: '15 Resipe para kay Elise 🍲' })}</h2>
+              <h2 class="font-serif-display text-2xl sm:text-3xl font-semibold mt-0.5">${tShort({ en: `${allRecipes.length} Everyday Baby Recipes 🍲`, zh: `${allRecipes.length}款寶寶日常食譜 🍲`, tl: `${allRecipes.length} Resipe para kay Elise 🍲` })}</h2>
             </div>
             <div class="no-print flex items-center gap-1 p-1 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs shrink-0">
               <button data-sv="1" class="sv-btn px-3 py-1 rounded-full font-medium ${sv===1?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}">1× Meal</button>
@@ -3922,6 +4035,25 @@
     }
     render();
     if (isSheetConnected()) sheetPull(true);
+    function checkNewDayRollover() {
+      const nowHk = getHKToday();
+      if (nowHk !== TODAY) {
+        TODAY = nowHk;
+        state.lastOpenDate = TODAY;
+        state.selectedDate = TODAY;
+        state.menuDate = TODAY;
+        state.summaryAnchor = TODAY;
+        state.summaryMonth = TODAY.slice(0, 7);
+        saveState();
+        render();
+      }
+    }
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewDayRollover(); });
+    }
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('focus', checkNewDayRollover);
+    }
   </script>
 </body>
 </html>
